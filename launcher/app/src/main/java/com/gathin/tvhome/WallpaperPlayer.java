@@ -295,7 +295,8 @@ final class WallpaperPlayer {
     /** Names plus sizes: enough to notice a different collection without hashing every image. */
     private static String collectionKey(List<File> images) {
         StringBuilder key = new StringBuilder();
-        for (File file : images) key.append(file.getName()).append(':').append(file.length()).append(';');
+        for (File file : images) key.append(file.getName()).append(':').append(file.length())
+                .append(':').append(file.lastModified()).append(';');
         return key.toString();
     }
 
