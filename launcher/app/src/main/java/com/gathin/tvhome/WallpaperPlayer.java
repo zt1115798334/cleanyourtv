@@ -37,6 +37,7 @@ final class WallpaperPlayer {
     private final int backgroundColor;
     private final List<File> files;
     private final File lanCacheDir;
+    private final boolean themeWallpaperEnabled;
     private boolean imageAdded;
     private final long interval;
     private final String order;
@@ -73,6 +74,7 @@ final class WallpaperPlayer {
         this.root = root;
         backgroundColor = config.backgroundColor;
         files = new ArrayList<>(config.wallpapers);
+        themeWallpaperEnabled = config.wallpaperEnabled;
         lanCacheDir = new File(context.getFilesDir(), "lan-wallpapers");
         files.addAll(LanWallpaperSync.rotationFiles(context));
         boolean lanConfigured = !context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
@@ -158,6 +160,14 @@ final class WallpaperPlayer {
             preloadedNext = null;
             preferences.edit().remove("image").remove("changed").apply();
             displayed = "";
+        }
+        boolean hasLanFiles = incoming != null && !incoming.isEmpty();
+        if (!hasLanFiles && !themeWallpaperEnabled) {
+            image.setImageDrawable(null);
+            current = null;
+            displayed = "";
+            root.setBackgroundColor(backgroundColor);
+            return;
         }
         if (files.isEmpty() && current != null) {
             image.setImageDrawable(null);
