@@ -251,7 +251,7 @@ final class LanWallpaperSync {
     private static boolean safeName(String name) {
         return name != null && !name.isEmpty() && name.length() <= 180
                 && !".".equals(name) && !"..".equals(name)
-                && !name.contains("/") && !name.contains("\\\\")
+                && !name.contains("/") && !name.contains("\\")
                 && new File(name).getName().equals(name);
     }
 
