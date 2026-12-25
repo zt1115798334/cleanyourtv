@@ -41,6 +41,7 @@ final class LanWallpaperSync {
     private static final int MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
     private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     private static final int MAX_ITEMS = 100;
+    private static final long MAX_CACHE_BYTES = 250L * 1024 * 1024;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_.-]{1,180}");
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static ScheduledExecutorService scheduler;
@@ -115,6 +116,7 @@ final class LanWallpaperSync {
         JSONObject previous = new JSONObject(prefs.getString(HASHES_KEY, "{}"));
         JSONObject current = new JSONObject();
         Set<String> keep = new HashSet<>();
+        long plannedBytes = 0;
         File dir = cacheDir(context);
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
@@ -125,13 +127,14 @@ final class LanWallpaperSync {
             if (!NAME.matcher(name).matches() || name.contains("..") || !isImage(name) || hash.isEmpty()) continue;
             String localName = "lan_" + name;
             File target = new File(dir, localName);
-            if (size < 1 || size > MAX_IMAGE_BYTES) {
+            if (size < 1 || size > MAX_IMAGE_BYTES || plannedBytes + size > MAX_CACHE_BYTES) {
                 if (target.isFile()) keep.add(localName);
                 continue;
             }
             keep.add(localName);
+            plannedBytes += size;
             current.put(name, hash);
-            if (hash.equals(previous.optString(name, "")) && target.isFile() && target.length() > 0) continue;
+            if (hash.equals(previous.optString(name, "")) && target.isFile() && target.length() == size) continue;
             String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8.name()).replace("+", "%20");
             URL imageUrl = new URL(root, "/wallpapers/" + encoded);
             download(imageUrl, target, size, hash);
