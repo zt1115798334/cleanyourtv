@@ -31,10 +31,13 @@ import java.util.concurrent.Executors;
 
 /** Displays and rotates a theme's local wallpaper images while Home is visible. */
 final class WallpaperPlayer {
+    private final Context appContext;
     private final FrameLayout root;
     private final ImageView image;
     private final int backgroundColor;
     private final List<File> files;
+    private final File lanCacheDir;
+    private boolean imageAdded;
     private final long interval;
     private final String order;
     private final SharedPreferences preferences;
@@ -51,6 +54,7 @@ final class WallpaperPlayer {
     private boolean active;
     private boolean closed;
     private boolean loading;
+    private File preloadedNext;
     private String displayed = "";
     /** wallpaper_captions: the shown picture's name from wallpapers/captions.txt; null when off or there are none. */
     private final TextView caption;
@@ -65,10 +69,16 @@ final class WallpaperPlayer {
     private int[] sun;
 
     WallpaperPlayer(Context context, FrameLayout root, Config config) {
+        appContext = context.getApplicationContext();
         this.root = root;
         backgroundColor = config.backgroundColor;
         files = new ArrayList<>(config.wallpapers);
-        interval = config.wallpaperRotationMinutes * 60_000L;
+        lanCacheDir = new File(context.getFilesDir(), "lan-wallpapers");
+        files.addAll(LanWallpaperSync.rotationFiles(context));
+        boolean lanConfigured = !context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
+                .getString(LanWallpaperSync.URL_KEY, "").trim().isEmpty();
+        interval = Math.max(1, context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
+                .getInt(LanWallpaperSync.ROTATION_KEY, config.wallpaperRotationMinutes)) * 60_000L;
         bitmapConfig = config.wallpaperTrueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         // The dim is painted into the picture (decode), so no full-screen shade layer is drawn on every frame.
         dimColor = config.wallpaperDim > 0 ? (config.wallpaperDim * 255 / 100) << 24 : 0;
@@ -93,10 +103,9 @@ final class WallpaperPlayer {
         names = config.wallpaperCaptions && config.wallpaperEnabled && !files.isEmpty()
                 ? WallpaperCaptions.read(files.get(0).getParentFile()) : Collections.emptyMap();
         caption = names.isEmpty() ? null : makeCaption(context, root);
-        if (config.wallpaperEnabled && !files.isEmpty()) {
-            root.addView(image, 0, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            showFirst();
+        if (config.wallpaperEnabled || lanConfigured) {
+            addImageView();
+            if (!files.isEmpty()) showFirst();
         }
     }
 
@@ -111,6 +120,7 @@ final class WallpaperPlayer {
         File first = WallpaperRotation.find(playable, previous);
         if (first == null) first = WallpaperRotation.pick(playable, previous, order, random);
         while (first != null) {
+            if (first.getParentFile() != null && first.getParentFile().equals(lanCacheDir) && !first.isFile()) { LanWallpaperSync.prefetch(appContext, first); return; }
             Bitmap bitmap = decode(first);
             if (bitmap != null) {
                 show(bitmap);
@@ -124,10 +134,38 @@ final class WallpaperPlayer {
                 }
                 return;
             }
-            files.remove(first);   // unreadable or over 4K: try another, or keep the plain colour
+            if (first.getParentFile() == null || !first.getParentFile().equals(lanCacheDir)) files.remove(first);
+            else LanWallpaperSync.prefetch(appContext, first);
             playable = playable();
             first = WallpaperRotation.pick(playable, previous, order, random);
         }
+    }
+
+    private void addImageView() {
+        if (imageAdded) return;
+        root.addView(image, 0, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        imageAdded = true;
+    }
+
+    /** Replace only LAN-managed files; theme wallpapers remain untouched. */
+    void setLanFiles(List<File> incoming) {
+        String before = collectionKey(files);
+        files.removeIf(file -> file.getParentFile() != null && file.getParentFile().equals(lanCacheDir));
+        if (incoming != null) for (File file : incoming) if (file != null) files.add(file);
+        if (!files.isEmpty()) addImageView();
+        if (!before.equals(collectionKey(files))) {
+            preloadedNext = null;
+            preferences.edit().remove("image").remove("changed").apply();
+            displayed = "";
+        }
+        if (files.isEmpty() && current != null) {
+            image.setImageDrawable(null);
+            current = null;
+            displayed = "";
+            root.setBackgroundColor(backgroundColor);
+        }
+        if (active) update();
     }
 
     void start() {
@@ -175,10 +213,15 @@ final class WallpaperPlayer {
         File selected = WallpaperRotation.find(playable, previous);
         long changed = preferences.getLong("changed", 0);
         if (selected == null || WallpaperRotation.due(changed, System.currentTimeMillis(), interval)) {
-            selected = WallpaperRotation.pick(playable, previous, order, random);
+            selected = preloadedNext != null && playable.contains(preloadedNext) && !preloadedNext.getName().equals(previous)
+                    ? preloadedNext : WallpaperRotation.pick(playable, previous, order, random);
+            preloadedNext = null;
         }
         if (selected == null || selected.getName().equals(displayed)) return;
         File next = selected;
+        File preload = WallpaperRotation.pick(playable, next.getName(), order, random);
+        preloadedNext = preload;
+        if (preload != null && preload.getParentFile() != null && preload.getParentFile().equals(lanCacheDir)) LanWallpaperSync.prefetch(appContext, preload);
         loading = true;
         decoder.execute(() -> {
             Bitmap bitmap = decode(next);
@@ -279,7 +322,8 @@ final class WallpaperPlayer {
     /** Names plus sizes: enough to notice a different collection without hashing every image. */
     private static String collectionKey(List<File> images) {
         StringBuilder key = new StringBuilder();
-        for (File file : images) key.append(file.getName()).append(':').append(file.length()).append(';');
+        for (File file : images) key.append(file.getName()).append(':').append(file.length())
+                .append(':').append(file.lastModified()).append(';');
         return key.toString();
     }
 
@@ -295,6 +339,7 @@ final class WallpaperPlayer {
 
     private Bitmap decode(File file) {
         try {
+            if (file.getParentFile() != null && file.getParentFile().equals(lanCacheDir) && !LanWallpaperSync.ensureCached(appContext, file)) return null;
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(file.getPath(), options);
