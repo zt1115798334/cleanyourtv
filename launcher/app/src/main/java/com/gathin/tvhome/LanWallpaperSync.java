@@ -127,7 +127,7 @@ final class LanWallpaperSync {
     }
 
     static void clearCache(Context context) { File[] files = cacheDir(context).listFiles(); if (files != null) for (File file : files) if (file.isFile() && (isCacheImage(file.getName()) || file.getName().endsWith(".tmp"))) file.delete(); }
-    static void clear(Context context) { clearCache(context); context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(MANIFEST_KEY).apply(); stop(); }
+    static void clear(Context context) { clearCache(context); context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(URL_KEY).remove(MANIFEST_KEY).apply(); stop(); }
     private static File cacheDir(Context context) { File dir = new File(context.getFilesDir(), "lan-wallpapers"); if (!dir.exists() && !dir.mkdirs()) Log.w("TvHome.LanWallpaper", "Cannot create wallpaper cache"); return dir; }
     private static boolean isLanFile(Context context, File file) { return file != null && file.getParentFile() != null && cacheDir(context).equals(file.getParentFile()) && file.getName().startsWith("lan_"); }
     private static boolean isCacheImage(String name) { return name.startsWith("lan_") && isImage(name.substring(4)); }
