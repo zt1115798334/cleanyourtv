@@ -43,7 +43,7 @@ final class LanWallpaperSync {
     private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     private static final int MAX_ITEMS = 100;
     private static final int DEFAULT_CACHE_COUNT = 8, MIN_CACHE_COUNT = 5, MAX_CACHE_COUNT = 10;
-    private static final int DEFAULT_CACHE_MB = 128, MIN_CACHE_MB = 32, MAX_CACHE_MB = 512;
+    private static final int DEFAULT_CACHE_MB = 64, MIN_CACHE_MB = 32, MAX_CACHE_MB = 100;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static ScheduledExecutorService scheduler;
     private static final java.util.concurrent.ExecutorService preloader = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "lan-wallpaper-prefetch"); t.setDaemon(true); return t; });
