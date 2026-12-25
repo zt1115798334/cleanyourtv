@@ -106,7 +106,7 @@ final class LanWallpaperSync {
     }
 
     /** Called only by WallpaperPlayer background decoder thread. */
-    static boolean ensureCached(Context context, File file) throws Exception {
+    static synchronized boolean ensureCached(Context context, File file) throws Exception {
         if (!isLanFile(context, file)) return file != null && file.isFile();
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); String name = file.getName().substring(4);
         JSONArray items = new JSONObject(prefs.getString(MANIFEST_KEY, "{}")).optJSONArray("items"); JSONObject selected = null;
