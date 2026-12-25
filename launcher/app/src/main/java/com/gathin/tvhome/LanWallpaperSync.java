@@ -29,7 +29,6 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 /** Incremental, LAN-only manifest sync. The cache is private to the app and survives offline starts. */
 final class LanWallpaperSync {
@@ -42,7 +41,6 @@ final class LanWallpaperSync {
     private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     private static final int MAX_ITEMS = 100;
     private static final long MAX_CACHE_BYTES = 250L * 1024 * 1024;
-    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_.-]{1,180}");
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static ScheduledExecutorService scheduler;
 
@@ -124,7 +122,7 @@ final class LanWallpaperSync {
             String name = item.optString("file", "");
             String hash = item.optString("hash", "");
             long size = item.optLong("size", -1);
-            if (!NAME.matcher(name).matches() || name.contains("..") || !isImage(name)
+            if (!safeName(name) || !isImage(name)
                     || !hash.matches("(?i)[0-9a-f]{8}") || size < 1)
                 throw new IllegalArgumentException("Invalid wallpaper manifest item");
             String localName = "lan_" + name;
@@ -248,6 +246,13 @@ final class LanWallpaperSync {
                     || n >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
                     && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P');
         } catch (Exception ignored) { return false; }
+    }
+
+    private static boolean safeName(String name) {
+        return name != null && !name.isEmpty() && name.length() <= 180
+                && !".".equals(name) && !"..".equals(name)
+                && !name.contains("/") && !name.contains("\\\\")
+                && new File(name).getName().equals(name);
     }
 
     private static boolean isImage(String name) {
