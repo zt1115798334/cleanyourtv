@@ -149,7 +149,8 @@ final class LanWallpaperSync {
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i); if (item == null) throw new IllegalArgumentException("Manifest item must be an object");
             String name = item.optString("file", ""), hash = item.optString("hash", ""); long size = item.optLong("size", -1);
-            if (!safeName(name) || !isImage(name) || !hash.matches("(?i)[0-9a-f]{8}") || size < 1 || size > MAX_IMAGE_BYTES || !names.add(name)) throw new IllegalArgumentException("Invalid or duplicate wallpaper manifest item");
+            if (!safeName(name) || !isImage(name) || !hash.matches("(?i)[0-9a-f]{8}") || size < 1 || !names.add(name)) throw new IllegalArgumentException("Invalid or duplicate wallpaper manifest item");
+            if (size > MAX_IMAGE_BYTES) { Log.w("TvHome.LanWallpaper", "Skipping oversized image: " + name); continue; }
             JSONObject clean = new JSONObject(); clean.put("file", name); clean.put("hash", hash.toLowerCase(java.util.Locale.ROOT)); clean.put("size", size); normalized.put(clean);
         }
         File[] cached = dir.listFiles(); if (cached != null) for (File file : cached) if (file.isFile() && isCacheImage(file.getName()) && !names.contains(file.getName().substring(4))) file.delete();
