@@ -19,6 +19,7 @@ import java.net.InetAddress;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -121,16 +122,19 @@ final class LanWallpaperSync {
             String name = item.optString("file", "");
             String hash = item.optString("hash", "");
             long size = item.optLong("size", -1);
-            if (!NAME.matcher(name).matches() || name.contains("..") || !isImage(name)
-                    || hash.isEmpty() || size < 1 || size > MAX_IMAGE_BYTES) continue;
+            if (!NAME.matcher(name).matches() || name.contains("..") || !isImage(name) || hash.isEmpty()) continue;
             String localName = "lan_" + name;
             File target = new File(dir, localName);
+            if (size < 1 || size > MAX_IMAGE_BYTES) {
+                if (target.isFile()) keep.add(localName);
+                continue;
+            }
             keep.add(localName);
             current.put(name, hash);
             if (hash.equals(previous.optString(name, "")) && target.isFile() && target.length() > 0) continue;
             String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8.name()).replace("+", "%20");
             URL imageUrl = new URL(root, "/wallpapers/" + encoded);
-            download(imageUrl, target, size);
+            download(imageUrl, target, size, hash);
         }
         // Only commit the new manifest and prune after the entire valid manifest has been processed.
         File[] existing = dir.listFiles();
@@ -145,19 +149,22 @@ final class LanWallpaperSync {
         URL url = new URL(value);
         if (!"http".equalsIgnoreCase(url.getProtocol()) && !"https".equalsIgnoreCase(url.getProtocol()))
             throw new IllegalArgumentException("Only HTTP/HTTPS is supported");
-        if (url.getUserInfo() != null || url.getQuery() != null || url.getRef() != null)
+        if (url.getUserInfo() != null || url.getQuery() != null || url.getRef() != null
+                || (url.getPath() != null && !url.getPath().isEmpty() && !"/".equals(url.getPath())))
             throw new IllegalArgumentException("Server address must not contain credentials, query or fragment");
         String host = url.getHost();
         InetAddress[] addresses = InetAddress.getAllByName(host);
-        boolean allowed = host.endsWith(".local");
+        boolean allowed = addresses.length > 0 && (host.endsWith(".local") || host.matches("[0-9.]+"));
         for (InetAddress address : addresses) {
+            boolean privateAddress = false;
             if (address instanceof Inet4Address) {
                 byte[] b = address.getAddress();
-                allowed |= (b[0] == 10) || (b[0] == 192 && b[1] == 168)
+                privateAddress = (b[0] == 10) || (b[0] == 192 && b[1] == 168)
                         || (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
             }
+            allowed &= privateAddress;
         }
-        if (!allowed) throw new IllegalArgumentException("Server must resolve to a private LAN IPv4 address or .local host");
+        if (!allowed) throw new IllegalArgumentException("Server must resolve only to private LAN IPv4 addresses");
         return new URL(url.getProtocol(), url.getHost(), url.getPort(), "");
     }
 
@@ -177,7 +184,7 @@ final class LanWallpaperSync {
         } finally { c.disconnect(); }
     }
 
-    private static void download(URL url, File target, long expectedSize) throws Exception {
+    private static void download(URL url, File target, long expectedSize, String expectedHash) throws Exception {
         HttpURLConnection c = open(url);
         File temp = new File(target.getParentFile(), target.getName() + ".tmp");
         try {
@@ -192,7 +199,8 @@ final class LanWallpaperSync {
                     total += n; if (total > MAX_IMAGE_BYTES) throw new IllegalArgumentException("Image too large");
                     out.write(buffer, 0, n);
                 }
-                if (total != expectedSize || !validImage(temp)) throw new IllegalArgumentException("Invalid image payload");
+                if (total != expectedSize || !validImage(temp) || !md5Prefix(temp).equalsIgnoreCase(expectedHash))
+                    throw new IllegalArgumentException("Invalid image payload or manifest hash mismatch");
             }
             if (!temp.renameTo(target)) throw new IllegalStateException("Cannot commit image cache");
         } finally {
@@ -212,6 +220,19 @@ final class LanWallpaperSync {
             throw new IllegalStateException("Redirects are not followed for LAN wallpaper requests");
         }
         return c;
+    }
+
+
+    private static String md5Prefix(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("MD5");
+        try (InputStream in = new java.io.FileInputStream(file)) {
+            byte[] buffer = new byte[32768]; int n;
+            while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n);
+        }
+        byte[] bytes = digest.digest();
+        StringBuilder out = new StringBuilder(8);
+        for (int i = 0; i < 4; i++) out.append(String.format(java.util.Locale.ROOT, "%02x", bytes[i] & 255));
+        return out.toString();
     }
 
     private static boolean validImage(File file) {
