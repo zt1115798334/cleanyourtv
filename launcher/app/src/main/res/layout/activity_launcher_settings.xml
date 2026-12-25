@@ -113,6 +113,12 @@
             android:layout_marginTop="28dp" />
 
         <TextView
+            android:id="@+id/lanWallpaperChoice"
+            style="@style/SettingsRow"
+            android:layout_marginTop="10dp"
+            android:text="@string/lan_wallpaper_label" />
+
+        <TextView
             android:id="@+id/animationsChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="28dp" />
