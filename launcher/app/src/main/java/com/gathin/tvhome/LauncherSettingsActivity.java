@@ -232,7 +232,7 @@ public final class LauncherSettingsActivity extends Activity {
         android.widget.EditText poll = new android.widget.EditText(this); poll.setSingleLine(true); poll.setHint(R.string.lan_poll_hint); poll.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); poll.setText(String.valueOf(prefs.getInt(LanWallpaperSync.POLL_KEY, 30))); form.addView(poll);
         android.widget.EditText rotation = new android.widget.EditText(this); rotation.setSingleLine(true); rotation.setHint(R.string.lan_rotation_hint); rotation.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); rotation.setText(String.valueOf(prefs.getInt(LanWallpaperSync.ROTATION_KEY, 30))); form.addView(rotation);
         android.widget.EditText cacheCount = new android.widget.EditText(this); cacheCount.setSingleLine(true); cacheCount.setHint(R.string.lan_cache_count_hint); cacheCount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheCount.setText(String.valueOf(prefs.getInt(LanWallpaperSync.CACHE_COUNT_KEY, 8))); form.addView(cacheCount);
-        android.widget.EditText cacheMb = new android.widget.EditText(this); cacheMb.setSingleLine(true); cacheMb.setHint(R.string.lan_cache_mb_hint); cacheMb.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheMb.setText(String.valueOf(prefs.getInt(LanWallpaperSync.CACHE_MB_KEY, 128))); form.addView(cacheMb);
+        android.widget.EditText cacheMb = new android.widget.EditText(this); cacheMb.setSingleLine(true); cacheMb.setHint(R.string.lan_cache_mb_hint); cacheMb.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheMb.setText(String.valueOf(prefs.getInt(LanWallpaperSync.CACHE_MB_KEY, 64))); form.addView(cacheMb);
         new AlertDialog.Builder(this).setTitle(R.string.lan_wallpaper_label)
                 .setMessage(getString(R.string.lan_wallpaper_help) + "\n\n" + getString(R.string.lan_cache_usage, LanWallpaperSync.cacheSummary(this)))
                 .setView(form)
@@ -241,7 +241,7 @@ public final class LauncherSettingsActivity extends Activity {
                     try {
                         int pollMinutes = Integer.parseInt(poll.getText().toString().trim()); int rotationMinutes = Integer.parseInt(rotation.getText().toString().trim());
                         int count = Integer.parseInt(cacheCount.getText().toString().trim()); int mb = Integer.parseInt(cacheMb.getText().toString().trim());
-                        if (pollMinutes < 5 || pollMinutes > 1440 || rotationMinutes < 1 || rotationMinutes > 1440 || count < 5 || count > 10 || mb < 32 || mb > 512) throw new IllegalArgumentException();
+                        if (pollMinutes < 5 || pollMinutes > 1440 || rotationMinutes < 1 || rotationMinutes > 1440 || count < 5 || count > 10 || mb < 32 || mb > 100) throw new IllegalArgumentException();
                         if (!url.isEmpty() && !(url.startsWith("http://") || url.startsWith("https://"))) throw new IllegalArgumentException();
                         prefs.edit().putInt(LanWallpaperSync.POLL_KEY, pollMinutes).putInt(LanWallpaperSync.ROTATION_KEY, rotationMinutes).putInt(LanWallpaperSync.CACHE_COUNT_KEY, count).putInt(LanWallpaperSync.CACHE_MB_KEY, mb).putString(LanWallpaperSync.URL_KEY, url).apply();
                         LanWallpaperSync.trimCache(this, null); if (url.isEmpty()) LanWallpaperSync.clear(this); else LanWallpaperSync.start(this, null); changed(); refresh();
