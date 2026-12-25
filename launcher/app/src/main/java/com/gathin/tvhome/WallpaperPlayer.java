@@ -155,7 +155,7 @@ final class WallpaperPlayer {
             preferences.edit().remove("image").remove("changed").apply();
             displayed = "";
         }
-        if (files.isEmpty() && !themeWallpaperEnabled && current != null) {
+        if (files.isEmpty() && current != null) {
             image.setImageDrawable(null);
             current = null;
             displayed = "";
