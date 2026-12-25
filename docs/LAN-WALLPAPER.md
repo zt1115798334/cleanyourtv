@@ -30,7 +30,7 @@ The client reads `GET /wallpapers.json`. The current server writes:
 6. Save. The first sync runs in the background. Existing theme wallpapers remain available; LAN images join the same rotation.
 7. To return to theme-local wallpapers, clear the address or choose **Clear server and cache**.
 
-The TV never stores or sends `ADMIN_TOKEN`. The server's public read-only manifest and image routes are used.
+The TV never stores or sends `ADMIN_TOKEN`. The server's public read-only manifest and image routes are used. When a LAN server is configured, its collection can be shown even if the current theme has `"wallpaper": false`; clearing the server returns to the theme's own setting.
 
 ## Sync, cache and resilience
 
