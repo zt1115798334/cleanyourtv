@@ -36,6 +36,8 @@ final class WallpaperPlayer {
     private final int backgroundColor;
     private final List<File> files;
     private final File lanCacheDir;
+    private final boolean themeWallpaperEnabled;
+    private boolean imageAdded;
     private final long interval;
     private final String order;
     private final SharedPreferences preferences;
@@ -71,6 +73,9 @@ final class WallpaperPlayer {
         files = new ArrayList<>(config.wallpapers);
         lanCacheDir = new File(context.getFilesDir(), "lan-wallpapers");
         files.addAll(LanWallpaperSync.cachedFiles(context));
+        themeWallpaperEnabled = config.wallpaperEnabled;
+        boolean lanConfigured = !context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
+                .getString(LanWallpaperSync.URL_KEY, "").trim().isEmpty();
         interval = Math.max(1, context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
                 .getInt(LanWallpaperSync.ROTATION_KEY, config.wallpaperRotationMinutes)) * 60_000L;
         bitmapConfig = config.wallpaperTrueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
@@ -97,10 +102,9 @@ final class WallpaperPlayer {
         names = config.wallpaperCaptions && config.wallpaperEnabled && !files.isEmpty()
                 ? WallpaperCaptions.read(files.get(0).getParentFile()) : Collections.emptyMap();
         caption = names.isEmpty() ? null : makeCaption(context, root);
-        if (config.wallpaperEnabled && !files.isEmpty()) {
-            root.addView(image, 0, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            showFirst();
+        if (config.wallpaperEnabled || lanConfigured) {
+            addImageView();
+            if (!files.isEmpty()) showFirst();
         }
     }
 
@@ -134,14 +138,28 @@ final class WallpaperPlayer {
         }
     }
 
+    private void addImageView() {
+        if (imageAdded) return;
+        root.addView(image, 0, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        imageAdded = true;
+    }
+
     /** Replace only LAN-managed files; theme wallpapers remain untouched. */
     void setLanFiles(List<File> incoming) {
         String before = collectionKey(files);
         files.removeIf(file -> file.getParentFile() != null && file.getParentFile().equals(lanCacheDir));
         if (incoming != null) for (File file : incoming) if (file != null && file.isFile()) files.add(file);
+        if (!files.isEmpty()) addImageView();
         if (!before.equals(collectionKey(files))) {
             preferences.edit().remove("image").remove("changed").apply();
             displayed = "";
+        }
+        if (files.isEmpty() && !themeWallpaperEnabled && current != null) {
+            image.setImageDrawable(null);
+            current = null;
+            displayed = "";
+            root.setBackgroundColor(backgroundColor);
         }
         if (active) update();
     }
