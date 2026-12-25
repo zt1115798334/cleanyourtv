@@ -145,12 +145,13 @@ final class LanWallpaperSync {
         URL root = validateBase(base); JSONObject manifest = new JSONObject(readText(new URL(root, "/wallpapers.json"), MAX_MANIFEST_BYTES));
         if (manifest.optInt("version", -1) != 1) throw new IllegalArgumentException("Unsupported manifest version");
         JSONArray items = manifest.optJSONArray("items"); if (items == null || items.length() > MAX_ITEMS) throw new IllegalArgumentException("Invalid manifest items");
-        JSONArray normalized = new JSONArray(); Set<String> names = new HashSet<>(); File dir = cacheDir(context);
+        JSONArray normalized = new JSONArray(); Set<String> names = new HashSet<>(); Set<String> seen = new HashSet<>(); File dir = cacheDir(context);
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i); if (item == null) throw new IllegalArgumentException("Manifest item must be an object");
             String name = item.optString("file", ""), hash = item.optString("hash", ""); long size = item.optLong("size", -1);
-            if (!safeName(name) || !isImage(name) || !hash.matches("(?i)[0-9a-f]{8}") || size < 1 || !names.add(name)) throw new IllegalArgumentException("Invalid or duplicate wallpaper manifest item");
+            if (!safeName(name) || !isImage(name) || !hash.matches("(?i)[0-9a-f]{8}") || size < 1 || !seen.add(name)) throw new IllegalArgumentException("Invalid or duplicate wallpaper manifest item");
             if (size > MAX_IMAGE_BYTES) { Log.w("TvHome.LanWallpaper", "Skipping oversized image: " + name); continue; }
+            names.add(name);
             JSONObject clean = new JSONObject(); clean.put("file", name); clean.put("hash", hash.toLowerCase(java.util.Locale.ROOT)); clean.put("size", size); normalized.put(clean);
         }
         File[] cached = dir.listFiles(); if (cached != null) for (File file : cached) if (file.isFile() && isCacheImage(file.getName()) && !names.contains(file.getName().substring(4))) file.delete();
