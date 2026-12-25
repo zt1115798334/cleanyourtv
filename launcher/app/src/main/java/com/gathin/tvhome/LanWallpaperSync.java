@@ -120,11 +120,13 @@ final class LanWallpaperSync {
         File dir = cacheDir(context);
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
-            if (item == null) continue;
+            if (item == null) throw new IllegalArgumentException("Manifest item must be an object");
             String name = item.optString("file", "");
             String hash = item.optString("hash", "");
             long size = item.optLong("size", -1);
-            if (!NAME.matcher(name).matches() || name.contains("..") || !isImage(name) || hash.isEmpty()) continue;
+            if (!NAME.matcher(name).matches() || name.contains("..") || !isImage(name)
+                    || !hash.matches("(?i)[0-9a-f]{8}") || size < 1)
+                throw new IllegalArgumentException("Invalid wallpaper manifest item");
             String localName = "lan_" + name;
             File target = new File(dir, localName);
             if (size < 1 || size > MAX_IMAGE_BYTES || plannedBytes + size > MAX_CACHE_BYTES) {
