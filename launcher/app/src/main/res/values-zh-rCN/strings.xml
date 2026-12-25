@@ -153,4 +153,9 @@
     <string name="clock_format_system">系统</string>
     <string name="clock_format_12">12 小时制</string>
     <string name="clock_format_24">24 小时制</string>
+    <string name="lan_cache_count_hint">LRU缓存张数（5–10，默认8）</string>
+    <string name="lan_cache_mb_hint">缓存容量上限MB（32–512，默认128）</string>
+    <string name="lan_cache_usage">当前缓存：%1$s</string>
+    <string name="lan_cache_clear">清理缓存</string>
+    <string name="lan_cache_cleared">壁纸缓存已清理</string>
 </resources>
