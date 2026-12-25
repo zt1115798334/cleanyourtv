@@ -122,7 +122,10 @@ final class WallpaperPlayer {
         File first = WallpaperRotation.find(playable, previous);
         if (first == null) first = WallpaperRotation.pick(playable, previous, order, random);
         while (first != null) {
-            if (first.getParentFile() != null && first.getParentFile().equals(lanCacheDir) && !first.isFile()) { LanWallpaperSync.prefetch(appContext, first); return; }
+            if (first.getParentFile() != null && first.getParentFile().equals(lanCacheDir)) {
+                LanWallpaperSync.prefetch(appContext, first);
+                return; // LAN file verification and decoding stay off Home's UI thread.
+            }
             Bitmap bitmap = decode(first);
             if (bitmap != null) {
                 show(bitmap);
