@@ -153,4 +153,11 @@
     <string name="clock_format_system">系统</string>
     <string name="clock_format_12">12 小时制</string>
     <string name="clock_format_24">24 小时制</string>
+    <string name="lan_wallpaper_label">局域网壁纸服务器</string>
+    <string name="lan_wallpaper_state">局域网壁纸：%1$s</string>
+    <string name="lan_wallpaper_help">填写服务器根地址。桌面会定时检查清单并缓存图片，断网时继续播放缓存。清单刷新间隔：5–1440 分钟；壁纸轮播间隔：1–1440 分钟。清空地址将恢复主题本地壁纸。</string>
+    <string name="lan_poll_hint">清单刷新间隔（分钟，默认30）</string>
+    <string name="lan_rotation_hint">壁纸轮播间隔（分钟，默认30）</string>
+    <string name="lan_wallpaper_clear">清空服务器地址和缓存</string>
+    <string name="lan_wallpaper_invalid">地址或间隔无效，请检查局域网地址和允许范围。</string>
 </resources>
