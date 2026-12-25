@@ -136,8 +136,13 @@ final class WallpaperPlayer {
 
     /** Replace only LAN-managed files; theme wallpapers remain untouched. */
     void setLanFiles(List<File> incoming) {
+        String before = collectionKey(files);
         files.removeIf(file -> file.getParentFile() != null && file.getParentFile().equals(lanCacheDir));
         if (incoming != null) for (File file : incoming) if (file != null && file.isFile()) files.add(file);
+        if (!before.equals(collectionKey(files))) {
+            preferences.edit().remove("image").remove("changed").apply();
+            displayed = "";
+        }
         if (active) update();
     }
 
