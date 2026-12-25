@@ -36,7 +36,6 @@ final class WallpaperPlayer {
     private final int backgroundColor;
     private final List<File> files;
     private final File lanCacheDir;
-    private final boolean themeWallpaperEnabled;
     private boolean imageAdded;
     private final long interval;
     private final String order;
@@ -73,7 +72,6 @@ final class WallpaperPlayer {
         files = new ArrayList<>(config.wallpapers);
         lanCacheDir = new File(context.getFilesDir(), "lan-wallpapers");
         files.addAll(LanWallpaperSync.cachedFiles(context));
-        themeWallpaperEnabled = config.wallpaperEnabled;
         boolean lanConfigured = !context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
                 .getString(LanWallpaperSync.URL_KEY, "").trim().isEmpty();
         interval = Math.max(1, context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
