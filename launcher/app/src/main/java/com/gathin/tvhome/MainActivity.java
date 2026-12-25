@@ -1374,6 +1374,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onStop() {
         super.onStop();
+        LanWallpaperSync.stop();
         started = false;
         unregisterReceiver(timeReceiver);
         clockRefresh.stop();
