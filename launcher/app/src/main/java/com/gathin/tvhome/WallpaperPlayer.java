@@ -234,10 +234,11 @@ final class WallpaperPlayer {
         File next = selected;
         File preload = WallpaperRotation.pick(playable, next.getName(), order, random);
         preloadedNext = preload;
-        if (preload != null && preload.getParentFile() != null && preload.getParentFile().equals(lanCacheDir)) LanWallpaperSync.prefetch(appContext, preload);
         loading = true;
         decoder.execute(() -> {
             Bitmap bitmap = decode(next);
+            if (bitmap != null && preload != null && preload.getParentFile() != null && preload.getParentFile().equals(lanCacheDir))
+                LanWallpaperSync.prefetch(appContext, preload);
             root.post(() -> {
                 loading = false;
                 if (closed || !active) {
