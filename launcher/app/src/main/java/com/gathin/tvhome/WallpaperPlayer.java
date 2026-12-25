@@ -73,7 +73,7 @@ final class WallpaperPlayer {
         appContext = context.getApplicationContext();
         this.root = root;
         backgroundColor = config.backgroundColor;
-        files = new ArrayList<>(config.wallpapers);
+        files = new ArrayList<>(config.wallpaperEnabled ? config.wallpapers : Collections.emptyList());
         themeWallpaperEnabled = config.wallpaperEnabled;
         lanCacheDir = new File(context.getFilesDir(), "lan-wallpapers");
         files.addAll(LanWallpaperSync.rotationFiles(context));
