@@ -160,4 +160,11 @@
     <string name="clock_format_system">System</string>
     <string name="clock_format_12">12-hour</string>
     <string name="clock_format_24">24-hour</string>
+    <string name="lan_wallpaper_label">LAN wallpaper server</string>
+    <string name="lan_wallpaper_state">LAN wallpaper: %1$s</string>
+    <string name="lan_wallpaper_help">Enter the server root address. The manifest is checked periodically and images are cached for offline playback. Poll interval: 5–1440 minutes. Rotation interval: 1–1440 minutes. Blank address restores the theme's local wallpapers.</string>
+    <string name="lan_poll_hint">Manifest refresh minutes (default 30)</string>
+    <string name="lan_rotation_hint">Wallpaper rotation minutes (default 30)</string>
+    <string name="lan_wallpaper_clear">Clear server and cache</string>
+    <string name="lan_wallpaper_invalid">Invalid address or interval. Check the LAN address and allowed ranges.</string>
 </resources>
