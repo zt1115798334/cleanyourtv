@@ -35,6 +35,7 @@ public final class LauncherSettingsActivity extends Activity {
     private static final String[] CLOCK_FORMATS = {"system", "12", "24"};
     private final TextView[] clockChoices = new TextView[CLOCK_FORMATS.length];
     private TextView wallpaperChoice;
+    private TextView lanWallpaperChoice;
     private TextView animationsChoice;
     private TextView advancedChoice;
     private TextView followThemeChoice;
@@ -125,6 +126,8 @@ public final class LauncherSettingsActivity extends Activity {
         }
         wallpaperChoice = findViewById(R.id.wallpaperChoice);
         wallpaperChoice.setOnClickListener(v -> showWallpaperPicker());
+        lanWallpaperChoice = findViewById(R.id.lanWallpaperChoice);
+        lanWallpaperChoice.setOnClickListener(v -> showLanWallpaperSettings());
         animationsChoice = findViewById(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
             animations = !animations;
@@ -216,6 +219,36 @@ public final class LauncherSettingsActivity extends Activity {
                     refresh();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+
+    /** LAN server URL and local rotation/sync intervals; no admin token is ever stored on the TV. */
+    private void showLanWallpaperSettings() {
+        SharedPreferences prefs = getSharedPreferences(LanWallpaperSync.PREFS, MODE_PRIVATE);
+        LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(18 * getResources().getDisplayMetrics().density); form.setPadding(pad, pad / 2, pad, 0);
+        android.widget.EditText address = new android.widget.EditText(this); address.setSingleLine(true); address.setHint("http://192.168.1.10:8080"); address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI); address.setText(prefs.getString(LanWallpaperSync.URL_KEY, "")); form.addView(address);
+        android.widget.EditText poll = new android.widget.EditText(this); poll.setSingleLine(true); poll.setHint(R.string.lan_poll_hint); poll.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); poll.setText(String.valueOf(prefs.getInt(LanWallpaperSync.POLL_KEY, 30))); form.addView(poll);
+        android.widget.EditText rotation = new android.widget.EditText(this); rotation.setSingleLine(true); rotation.setHint(R.string.lan_rotation_hint); rotation.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); rotation.setText(String.valueOf(prefs.getInt(LanWallpaperSync.ROTATION_KEY, 30))); form.addView(rotation);
+        android.widget.EditText cacheCount = new android.widget.EditText(this); cacheCount.setSingleLine(true); cacheCount.setHint(R.string.lan_cache_count_hint); cacheCount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheCount.setText(String.valueOf(prefs.getInt(LanWallpaperSync.CACHE_COUNT_KEY, 8))); form.addView(cacheCount);
+        android.widget.EditText cacheMb = new android.widget.EditText(this); cacheMb.setSingleLine(true); cacheMb.setHint(R.string.lan_cache_mb_hint); cacheMb.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheMb.setText(String.valueOf(prefs.getInt(LanWallpaperSync.CACHE_MB_KEY, 128))); form.addView(cacheMb);
+        new AlertDialog.Builder(this).setTitle(R.string.lan_wallpaper_label)
+                .setMessage(getString(R.string.lan_wallpaper_help) + "\n\n" + getString(R.string.lan_cache_usage, LanWallpaperSync.cacheSummary(this)))
+                .setView(form)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    String url = address.getText().toString().trim().replaceAll("/+$", "");
+                    try {
+                        int pollMinutes = Integer.parseInt(poll.getText().toString().trim()); int rotationMinutes = Integer.parseInt(rotation.getText().toString().trim());
+                        int count = Integer.parseInt(cacheCount.getText().toString().trim()); int mb = Integer.parseInt(cacheMb.getText().toString().trim());
+                        if (pollMinutes < 5 || pollMinutes > 1440 || rotationMinutes < 1 || rotationMinutes > 1440 || count < 5 || count > 10 || mb < 32 || mb > 512) throw new IllegalArgumentException();
+                        if (!url.isEmpty() && !(url.startsWith("http://") || url.startsWith("https://"))) throw new IllegalArgumentException();
+                        prefs.edit().putInt(LanWallpaperSync.POLL_KEY, pollMinutes).putInt(LanWallpaperSync.ROTATION_KEY, rotationMinutes).putInt(LanWallpaperSync.CACHE_COUNT_KEY, count).putInt(LanWallpaperSync.CACHE_MB_KEY, mb).putString(LanWallpaperSync.URL_KEY, url).apply();
+                        LanWallpaperSync.trimCache(this, null); if (url.isEmpty()) LanWallpaperSync.clear(this); else LanWallpaperSync.start(this, null); changed(); refresh();
+                    } catch (Exception invalid) { Toast.makeText(this, R.string.lan_wallpaper_invalid, Toast.LENGTH_LONG).show(); }
+                })
+                .setNeutralButton(R.string.lan_cache_clear, (dialog, which) -> { LanWallpaperSync.clearCache(this); Toast.makeText(this, R.string.lan_cache_cleared, Toast.LENGTH_SHORT).show(); refresh(); })
+                .setNegativeButton(R.string.lan_wallpaper_clear, (dialog, which) -> { LanWallpaperSync.clear(this); prefs.edit().remove(LanWallpaperSync.URL_KEY).apply(); changed(); refresh(); })
                 .show();
     }
 
@@ -317,6 +350,10 @@ public final class LauncherSettingsActivity extends Activity {
                         : wallpaperCurrent != null ? wallpaperCurrent
                         : getString(R.string.wallpaper_theme_default)));
         openOnStartChoice.setText(getString(R.string.open_on_start_state, openOnStartLabel()));
+        SharedPreferences lan = getSharedPreferences(LanWallpaperSync.PREFS, MODE_PRIVATE);
+        String server = lan.getString(LanWallpaperSync.URL_KEY, "");
+        lanWallpaperChoice.setText(getString(R.string.lan_wallpaper_state,
+                server.isEmpty() ? getString(R.string.off) : server));
         followThemeChoice.setSelected(!hasOnTvChoices());
     }
 
