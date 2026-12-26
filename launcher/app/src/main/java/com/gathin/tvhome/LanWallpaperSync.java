@@ -173,8 +173,9 @@ final class LanWallpaperSync {
             boolean privateAddress = false;
             if (address instanceof Inet4Address) {
                 byte[] b = address.getAddress();
-                privateAddress = (b[0] == 10) || (b[0] == 192 && b[1] == 168)
-                        || (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+                int b0 = b[0] & 255, b1 = b[1] & 255;
+                privateAddress = (b0 == 10) || (b0 == 192 && b1 == 168)
+                        || (b0 == 172 && b1 >= 16 && b1 <= 31);
             }
             allowed &= privateAddress;
         }
