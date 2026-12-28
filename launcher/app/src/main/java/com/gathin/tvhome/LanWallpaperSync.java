@@ -41,7 +41,7 @@ final class LanWallpaperSync {
     private static final String MANIFEST_KEY = "manifest";
     private static final int MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
     static final int DEFAULT_CACHE_COUNT = LanWallpaperCachePolicy.DEFAULT_COUNT;
-    static final int DEFAULT_CACHE_MB = LanWallpaperCachePolicy.DEFAULT_MIB;
+    static final int DEFAULT_CACHE_MB = LanWallpaperCachePolicy.DEFAULT_MB;
     private static final int MAX_ITEMS = 100;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static ScheduledExecutorService scheduler;
@@ -133,8 +133,8 @@ final class LanWallpaperSync {
         File[] files = cacheDir(context).listFiles((d, n) -> isCacheImage(n)); long bytes = 0; int count = 0;
         if (files != null) for (File file : files) { count++; bytes += file.length(); }
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        int maxCount = cacheCount(p), maxMiB = cacheMiB(p);
-        return count + " / " + maxCount + " images, " + String.format(java.util.Locale.ROOT, "%.1f / %d MiB", bytes / 1048576f, maxMiB);
+        int maxCount = cacheCount(p), maxMB = cacheMB(p);
+        return count + " / " + maxCount + " images, " + String.format(java.util.Locale.ROOT, "%.1f / %d MB", bytes / 1_000_000f, maxMB);
     }
 
     static void clearCache(Context context) { File[] files = cacheDir(context).listFiles(); if (files != null) for (File file : files) if (file.isFile() && (isCacheImage(file.getName()) || file.getName().endsWith(".tmp"))) file.delete(); }
@@ -146,7 +146,7 @@ final class LanWallpaperSync {
     static void trimCache(Context context, File protectedFile) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int maxCount = cacheCount(prefs);
-        long maxBytes = LanWallpaperCachePolicy.bytesForMiB(cacheMiB(prefs));
+        long maxBytes = LanWallpaperCachePolicy.bytesForMB(cacheMB(prefs));
         File[] files = cacheDir(context).listFiles((d, n) -> isCacheImage(n) && new File(d, n).isFile());
         if (files == null) return;
         List<LanWallpaperCachePolicy.Entry> entries = new ArrayList<>();
@@ -164,18 +164,28 @@ final class LanWallpaperSync {
                 DEFAULT_CACHE_COUNT, LanWallpaperCachePolicy.MIN_COUNT, LanWallpaperCachePolicy.MAX_COUNT);
     }
 
-    static int cacheMiB(SharedPreferences prefs) {
+    static int cacheMB(SharedPreferences prefs) {
         return LanWallpaperCachePolicy.readBoundedInt(prefs.getAll().get(CACHE_MB_KEY),
-                DEFAULT_CACHE_MB, LanWallpaperCachePolicy.MIN_MIB, LanWallpaperCachePolicy.MAX_MIB);
+                DEFAULT_CACHE_MB, LanWallpaperCachePolicy.MIN_MB, LanWallpaperCachePolicy.MAX_MB);
     }
 
     static void normalizeCacheSettings(SharedPreferences prefs) {
-        int count = cacheCount(prefs), mib = cacheMiB(prefs);
-        if (!prefs.contains(CACHE_COUNT_KEY) || !prefs.contains(CACHE_MB_KEY)
-                || !Integer.valueOf(count).equals(prefs.getAll().get(CACHE_COUNT_KEY))
-                || !Integer.valueOf(mib).equals(prefs.getAll().get(CACHE_MB_KEY))) {
-            prefs.edit().putInt(CACHE_COUNT_KEY, count).putInt(CACHE_MB_KEY, mib).apply();
+        int count = cacheCount(prefs);
+        boolean migrated = Boolean.TRUE.equals(prefs.getAll().get("cache_mb_decimal_migrated_v1"));
+        int mb;
+        if (!migrated) {
+            if (prefs.contains(CACHE_MB_KEY)) {
+                int oldMiB = LanWallpaperCachePolicy.readBoundedInt(prefs.getAll().get(CACHE_MB_KEY),
+                        64, 32, 100);
+                mb = LanWallpaperCachePolicy.legacyMiBToMB(oldMiB);
+            } else {
+                mb = DEFAULT_CACHE_MB;
+            }
+        } else {
+            mb = cacheMB(prefs);
         }
+        prefs.edit().putInt(CACHE_COUNT_KEY, count).putInt(CACHE_MB_KEY, mb)
+                .putBoolean("cache_mb_decimal_migrated_v1", true).apply();
     }
 
     private static List<File> sync(Context context, String base) throws Exception {

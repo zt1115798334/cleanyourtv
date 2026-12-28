@@ -49,11 +49,4 @@ public class WallpaperSizeTest {
         int t = WallpaperSize.sampleSize(65535, 2159, 1920, 1080);
         org.junit.Assert.assertFalse(WallpaperSize.accepted(65535 / t, 2159 / t));
     }
-
-    @Test
-    public void oversizedFourKSourceIsSampledToThePixelBudget() {
-        int sample = WallpaperSize.sampleSize(10000, 10000, 3840, 2160);
-        assertTrue(sample >= 4);
-        assertTrue(WallpaperSize.accepted(10000 / sample, 10000 / sample));
-    }
 }

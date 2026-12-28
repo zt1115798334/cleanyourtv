@@ -157,7 +157,7 @@
     <string name="lan_wallpaper_state">局域网壁纸：%1$s</string>
     <string name="lan_wallpaper_help">可以填写服务器根地址（例如 http://192.168.1.10:8080），也可以填写完整清单地址（例如 http://192.168.1.10:8080/wallpapers.json?width=3840&amp;height=2160）。完整地址及筛选参数会原样保留。清单会定期检查，图片会缓存以便离线播放。清单刷新间隔：5–1440分钟；壁纸轮播间隔：1–1440分钟。留空则恢复使用主题自带壁纸。</string>
     <string name="lan_cache_count_hint">LRU缓存张数（1–20，默认8）</string>
-    <string name="lan_cache_mb_hint">缓存容量上限MiB（30–256，默认128；1 MiB = 1,048,576字节）</string>
+    <string name="lan_cache_mb_hint">缓存容量上限MB（32–256，默认128；1 MB = 1,000,000字节）</string>
     <string name="lan_cache_usage">当前缓存：%1$s</string>
     <string name="lan_cache_clear">清理缓存</string>
     <string name="lan_cache_cleared">壁纸缓存已清理</string>

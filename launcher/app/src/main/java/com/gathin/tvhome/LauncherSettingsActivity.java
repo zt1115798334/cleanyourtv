@@ -226,6 +226,7 @@ public final class LauncherSettingsActivity extends Activity {
     /** LAN server URL and local rotation/sync intervals; no admin token is ever stored on the TV. */
     private void showLanWallpaperSettings() {
         SharedPreferences prefs = getSharedPreferences(LanWallpaperSync.PREFS, MODE_PRIVATE);
+        LanWallpaperSync.normalizeCacheSettings(prefs);
         LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(18 * getResources().getDisplayMetrics().density); form.setPadding(pad, pad / 2, pad, 0);
         android.widget.EditText address = new android.widget.EditText(this); address.setSingleLine(true); address.setHint("http://192.168.1.10:8080"); address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI); address.setText(prefs.getString(LanWallpaperSync.URL_KEY, "")); form.addView(address);

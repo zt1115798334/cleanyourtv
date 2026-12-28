@@ -1,19 +1,22 @@
 package com.gathin.tvhome;
 import java.util.*;
+/** Pure-Java bounds and LRU eviction policy. Cache capacity uses decimal MB (1 MB = 1,000,000 bytes). */
 final class LanWallpaperCachePolicy {
     static final int DEFAULT_COUNT=8, MIN_COUNT=1, MAX_COUNT=20;
-    static final int DEFAULT_MIB=128, MIN_MIB=30, MAX_MIB=256;
-    static final long BYTES_PER_MIB=1024L*1024L;
+    static final int DEFAULT_MB=128, MIN_MB=32, MAX_MB=256;
+    static final long BYTES_PER_MB=1_000_000L;
     private LanWallpaperCachePolicy() {}
     static int clampCount(int v){return Math.max(MIN_COUNT,Math.min(MAX_COUNT,v));}
-    static int clampMiB(int v){return Math.max(MIN_MIB,Math.min(MAX_MIB,v));}
-    static long bytesForMiB(int v){return (long)clampMiB(v)*BYTES_PER_MIB;}
+    static int clampMB(int v){return Math.max(MIN_MB,Math.min(MAX_MB,v));}
+    static long bytesForMB(int v){return (long)clampMB(v)*BYTES_PER_MB;}
     static int readBoundedInt(Object raw,int fallback,int min,int max){
-        int v=fallback;
-        if(raw instanceof Number)v=((Number)raw).intValue();
-        else if(raw instanceof String)try{v=Integer.parseInt(((String)raw).trim());}catch(NumberFormatException ignored){}
-        return Math.max(min,Math.min(max,v));
+        long value=fallback;
+        if(raw instanceof Number)value=((Number)raw).longValue();
+        else if(raw instanceof String)try{value=Long.parseLong(((String)raw).trim());}catch(NumberFormatException ignored){}
+        return (int)Math.max(min,Math.min(max,value));
     }
+    /** Convert a value persisted by the previous release, where the UI said MB but code used MiB. */
+    static int legacyMiBToMB(int oldMiB){return clampMB((int)Math.round(Math.max(32,Math.min(100,oldMiB))*1024.0*1024.0/1_000_000.0));}
     static final class Entry {
         final String name; final long bytes,lastModified;
         Entry(String n,long b,long m){name=n;bytes=Math.max(0,b);lastModified=m;}
