@@ -30,15 +30,15 @@ final class LanWallpaperUrls {
 
     static boolean validImagePath(String value) {
         if (value == null || value.trim().isEmpty() || value.length() > 1024
-                || value.indexOf('?') >= 0 || value.indexOf('#') >= 0 || value.indexOf('\\') >= 0
-                || value.startsWith("//")) return false;
+                || value.indexOf('\\') >= 0 || value.startsWith("//")) return false;
         try {
             URL absolute = new URL(value);
             requireHttp(absolute);
             return absolute.getHost() != null && !absolute.getHost().isEmpty()
-                    && absolute.getUserInfo() == null && absolute.getRef() == null;
+                    && absolute.getUserInfo() == null;
         } catch (Exception notAbsolute) {
             try {
+                if (value.indexOf('?') >= 0 || value.indexOf('#') >= 0) return false;
                 URI uri = new URI(value);
                 if (uri.isAbsolute() || uri.getRawQuery() != null || uri.getRawFragment() != null) return false;
                 String path = uri.getPath();
