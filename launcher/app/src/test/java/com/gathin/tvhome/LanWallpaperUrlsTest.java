@@ -37,6 +37,12 @@ public class LanWallpaperUrlsTest {
         assertEquals(absolute, LanWallpaperUrls.imageUrl(manifest, absolute).toString());
     }
 
+    @Test public void absoluteImageUrlsMustUseSupportedExtensionsCaseInsensitively() {
+        assertTrue(LanWallpaperUrls.validImagePath("https://cdn.example.test/photo.WEBP?token=abc"));
+        assertTrue(LanWallpaperUrls.validImagePath("https://cdn.example.test/photo.JPEG"));
+        assertFalse(LanWallpaperUrls.validImagePath("https://cdn.example.test/photo.gif"));
+    }
+
     @Test public void rejectsTraversalAndQueryOnRelativePath() {
         assertFalse(LanWallpaperUrls.validImagePath("../secret.jpg"));
         assertFalse(LanWallpaperUrls.validImagePath("wallpapers/../secret.jpg"));

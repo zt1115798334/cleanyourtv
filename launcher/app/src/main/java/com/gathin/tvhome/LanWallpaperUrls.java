@@ -35,7 +35,8 @@ final class LanWallpaperUrls {
             URL absolute = new URL(value);
             requireHttp(absolute);
             return absolute.getHost() != null && !absolute.getHost().isEmpty()
-                    && absolute.getUserInfo() == null;
+                    && absolute.getUserInfo() == null
+                    && LanWallpaperFormats.isSupportedExtension(absolute.getPath());
         } catch (Exception notAbsolute) {
             try {
                 if (value.indexOf('?') >= 0 || value.indexOf('#') >= 0) return false;
