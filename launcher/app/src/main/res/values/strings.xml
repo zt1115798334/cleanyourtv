@@ -167,8 +167,8 @@
     <string name="lan_rotation_hint">Wallpaper rotation minutes (default 30)</string>
     <string name="lan_wallpaper_clear">Clear server and cache</string>
     <string name="lan_wallpaper_invalid">Invalid address or interval. Check the LAN address and allowed ranges.</string>
-    <string name="lan_cache_count_hint">LRU cache images (5–10, default 8)</string>
-    <string name="lan_cache_mb_hint">Cache size limit MB (32–100, default 64)</string>
+    <string name="lan_cache_count_hint">LRU cache images (1–20, default 8)</string>
+    <string name="lan_cache_mb_hint">Cache capacity MiB (30–256, default 128; 1 MiB = 1,048,576 bytes)</string>
     <string name="lan_cache_usage">Cache usage: %1$s</string>
     <string name="lan_cache_clear">Clear cache</string>
     <string name="lan_cache_cleared">Wallpaper cache cleared</string>

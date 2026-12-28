@@ -17,7 +17,8 @@ final class WallpaperSize {
     /** The largest power-of-two sample size that still covers the screen in both directions. */
     static int sampleSize(int width, int height, int screenW, int screenH) {
         int sample = 1;
-        while (width / (sample * 2) >= screenW && height / (sample * 2) >= screenH) sample *= 2;
+        while ((width / (sample * 2) >= screenW && height / (sample * 2) >= screenH)
+                || (long) (width / sample) * (height / sample) > MAX_PIXELS) sample *= 2;
         return sample;
     }
 

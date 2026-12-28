@@ -352,40 +352,59 @@ final class WallpaperPlayer {
     }
 
     private Bitmap decode(File file) {
+        Bitmap decoded = null;
         try {
-            if (file.getParentFile() != null && file.getParentFile().equals(lanCacheDir) && !LanWallpaperSync.ensureCached(appContext, file)) return null;
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(file.getPath(), options);
-            int width = options.outWidth, height = options.outHeight;
-            if (width <= 0 || height <= 0) return null;
-            int sample = WallpaperSize.sampleSize(width, height, this.width, this.height);
-            if (!WallpaperSize.accepted(width / sample, height / sample)) return null;
-            options.inJustDecodeBounds = false;
-            options.inSampleSize = sample;
-            int[] scale = WallpaperSize.coverScale(width / sample, height / sample, this.width, this.height);
-            if (scale != null) {
-                options.inScaled = true;
-                options.inDensity = scale[0];
-                options.inTargetDensity = scale[1];
+            if (file.getParentFile() != null && file.getParentFile().equals(lanCacheDir)
+                    && !LanWallpaperSync.ensureCached(appContext, file)) return null;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getPath(), bounds);
+            int sourceWidth = bounds.outWidth, sourceHeight = bounds.outHeight;
+            if (sourceWidth <= 0 || sourceHeight <= 0) return null;
+            int sample = WallpaperSize.sampleSize(sourceWidth, sourceHeight, width, height);
+            // Retry at progressively smaller power-of-two sizes if a low-memory TV cannot allocate the 4K bitmap.
+            for (int attempt = 0; attempt < 5; attempt++) {
+                int sampledWidth = Math.max(1, sourceWidth / sample);
+                int sampledHeight = Math.max(1, sourceHeight / sample);
+                if (!WallpaperSize.accepted(sampledWidth, sampledHeight)) return null;
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = sample;
+                options.inPreferredConfig = bitmapConfig;
+                options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
+                options.inMutable = dimColor != 0;
+                int[] scale = WallpaperSize.coverScale(sampledWidth, sampledHeight, width, height);
+                if (scale != null) {
+                    options.inScaled = true;
+                    options.inDensity = scale[0];
+                    options.inTargetDensity = scale[1];
+                }
+                try {
+                    decoded = BitmapFactory.decodeFile(file.getPath(), options);
+                } catch (OutOfMemoryError oom) {
+                    decoded = null;
+                    sample *= 2;
+                    continue;
+                }
+                if (decoded == null) {
+                    sample *= 2;
+                    continue;
+                }
+                if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
+                try {
+                    Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
+                    if (gpu != null) {
+                        decoded.recycle();
+                        return gpu;
+                    }
+                } catch (OutOfMemoryError ignored) {
+                    // Retain the sampled software bitmap as a safe fallback.
+                }
+                return decoded;
             }
-            options.inPreferredConfig = bitmapConfig;
-            // Into sRGB once, here. A photo with an Adobe RGB or Display P3 profile otherwise keeps that colour space
-            // and the GPU converts the full-screen picture on every frame: ~90% late frames on a MiTV-MOOQ1 (Mali,
-            // Android 10) against 0% for the same picture without the profile.
-            options.inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB);
-            options.inMutable = dimColor != 0;
-            Bitmap decoded = BitmapFactory.decodeFile(file.getPath(), options);
-            if (decoded == null) return null;
-            if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
-            // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
-            // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
-            Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
-            if (gpu == null) return decoded;
-            decoded.recycle();
-            return gpu;
         } catch (Exception | OutOfMemoryError failure) {
-            return null;
+            if (decoded != null && !decoded.isRecycled()) decoded.recycle();
+            Log.w("TvHome.Wallpaper", "Wallpaper decode failed: " + file.getName(), failure);
         }
+        return null;
     }
 }

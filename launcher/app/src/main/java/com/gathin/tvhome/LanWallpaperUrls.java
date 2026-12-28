@@ -46,8 +46,7 @@ final class LanWallpaperUrls {
                 String lower = value.toLowerCase(Locale.ROOT);
                 if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")) return false;
                 for (String part : path.split("/")) if (".".equals(part) || "..".equals(part)) return false;
-                String p = path.toLowerCase(Locale.ROOT);
-                return p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".png") || p.endsWith(".webp");
+                return LanWallpaperFormats.isSupportedExtension(path);
             } catch (Exception invalid) { return false; }
         }
     }

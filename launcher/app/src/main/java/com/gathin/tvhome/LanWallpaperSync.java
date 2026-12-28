@@ -40,10 +40,9 @@ final class LanWallpaperSync {
     static final String CACHE_MB_KEY = "cache_mb";
     private static final String MANIFEST_KEY = "manifest";
     private static final int MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+    static final int DEFAULT_CACHE_COUNT = LanWallpaperCachePolicy.DEFAULT_COUNT;
+    static final int DEFAULT_CACHE_MB = LanWallpaperCachePolicy.DEFAULT_MIB;
     private static final int MAX_ITEMS = 100;
-    private static final int DEFAULT_CACHE_COUNT = 8, MIN_CACHE_COUNT = 5, MAX_CACHE_COUNT = 10;
-    private static final int DEFAULT_CACHE_MB = 64, MIN_CACHE_MB = 32, MAX_CACHE_MB = 100;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static ScheduledExecutorService scheduler;
     private static final java.util.concurrent.ExecutorService preloader = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "lan-wallpaper-prefetch"); t.setDaemon(true); return t; });
@@ -57,6 +56,7 @@ final class LanWallpaperSync {
         List<File> cached = rotationFiles(app);
         if (listener != null) listener.onUpdated(cached);
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        normalizeCacheSettings(prefs);
         String base = prefs.getString(URL_KEY, "").trim();
         if (base.isEmpty()) return;
         if (scheduler != null) scheduler.shutdownNow();
@@ -115,7 +115,7 @@ final class LanWallpaperSync {
             if (item != null && name.equals(cacheName(item))) { selected = item; break; }
         }
         if (selected == null) return file.isFile(); long size = selected.optLong("size", -1); String hash = selected.optString("hash", "");
-        if (size < 1 || size > MAX_IMAGE_BYTES || !hash.matches("(?i)[0-9a-f]{8}")) return false;
+        if (!LanWallpaperLimits.acceptsImageSize(size) || !hash.matches("(?i)[0-9a-f]{8}")) return false;
         if (file.isFile() && file.length() == size && md5Prefix(file).equalsIgnoreCase(hash)) { file.setLastModified(System.currentTimeMillis()); return true; }
         String base = prefs.getString(URL_KEY, "").trim(); if (base.isEmpty()) return file.isFile();
         URL manifestUrl = LanWallpaperUrls.manifestUrl(base);
@@ -133,7 +133,8 @@ final class LanWallpaperSync {
         File[] files = cacheDir(context).listFiles((d, n) -> isCacheImage(n)); long bytes = 0; int count = 0;
         if (files != null) for (File file : files) { count++; bytes += file.length(); }
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        return count + " / " + p.getInt(CACHE_COUNT_KEY, DEFAULT_CACHE_COUNT) + " images, " + String.format(java.util.Locale.ROOT, "%.1f / %d MB", bytes / 1048576f, p.getInt(CACHE_MB_KEY, DEFAULT_CACHE_MB));
+        int maxCount = cacheCount(p), maxMiB = cacheMiB(p);
+        return count + " / " + maxCount + " images, " + String.format(java.util.Locale.ROOT, "%.1f / %d MiB", bytes / 1048576f, maxMiB);
     }
 
     static void clearCache(Context context) { File[] files = cacheDir(context).listFiles(); if (files != null) for (File file : files) if (file.isFile() && (isCacheImage(file.getName()) || file.getName().endsWith(".tmp"))) file.delete(); }
@@ -144,11 +145,37 @@ final class LanWallpaperSync {
 
     static void trimCache(Context context, File protectedFile) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        int maxCount = Math.max(MIN_CACHE_COUNT, Math.min(MAX_CACHE_COUNT, prefs.getInt(CACHE_COUNT_KEY, DEFAULT_CACHE_COUNT)));
-        long maxBytes = Math.max(MIN_CACHE_MB, Math.min(MAX_CACHE_MB, prefs.getInt(CACHE_MB_KEY, DEFAULT_CACHE_MB))) * 1024L * 1024L;
-        File[] files = cacheDir(context).listFiles((d, n) -> isCacheImage(n) && new File(d, n).isFile()); if (files == null) return;
-        java.util.Arrays.sort(files, (x, y) -> Long.compare(x.lastModified(), y.lastModified())); long bytes = 0; for (File file : files) bytes += file.length(); int count = files.length;
-        for (File file : files) { if (count <= maxCount && bytes <= maxBytes) break; if (protectedFile != null && file.equals(protectedFile)) continue; long length = file.length(); if (file.delete()) { count--; bytes -= length; } }
+        int maxCount = cacheCount(prefs);
+        long maxBytes = LanWallpaperCachePolicy.bytesForMiB(cacheMiB(prefs));
+        File[] files = cacheDir(context).listFiles((d, n) -> isCacheImage(n) && new File(d, n).isFile());
+        if (files == null) return;
+        List<LanWallpaperCachePolicy.Entry> entries = new ArrayList<>();
+        for (File file : files) entries.add(new LanWallpaperCachePolicy.Entry(file.getName(), file.length(), file.lastModified()));
+        List<String> evictions = LanWallpaperCachePolicy.evictionCandidates(entries, maxCount, maxBytes,
+                protectedFile == null ? null : protectedFile.getName());
+        for (String name : evictions) {
+            File candidate = new File(cacheDir(context), name);
+            if (candidate.isFile()) candidate.delete();
+        }
+    }
+
+    static int cacheCount(SharedPreferences prefs) {
+        return LanWallpaperCachePolicy.readBoundedInt(prefs.getAll().get(CACHE_COUNT_KEY),
+                DEFAULT_CACHE_COUNT, LanWallpaperCachePolicy.MIN_COUNT, LanWallpaperCachePolicy.MAX_COUNT);
+    }
+
+    static int cacheMiB(SharedPreferences prefs) {
+        return LanWallpaperCachePolicy.readBoundedInt(prefs.getAll().get(CACHE_MB_KEY),
+                DEFAULT_CACHE_MB, LanWallpaperCachePolicy.MIN_MIB, LanWallpaperCachePolicy.MAX_MIB);
+    }
+
+    static void normalizeCacheSettings(SharedPreferences prefs) {
+        int count = cacheCount(prefs), mib = cacheMiB(prefs);
+        if (!prefs.contains(CACHE_COUNT_KEY) || !prefs.contains(CACHE_MB_KEY)
+                || !Integer.valueOf(count).equals(prefs.getAll().get(CACHE_COUNT_KEY))
+                || !Integer.valueOf(mib).equals(prefs.getAll().get(CACHE_MB_KEY))) {
+            prefs.edit().putInt(CACHE_COUNT_KEY, count).putInt(CACHE_MB_KEY, mib).apply();
+        }
     }
 
     private static List<File> sync(Context context, String base) throws Exception {
@@ -168,7 +195,7 @@ final class LanWallpaperSync {
             String cache = legacy ? remotePath : LanWallpaperUrls.cacheName(remotePath);
             if (legacy) remotePath = "wallpapers/" + remotePath;
             if (!seen.add(cache)) throw new IllegalArgumentException("Duplicate wallpaper manifest item");
-            if (size > MAX_IMAGE_BYTES) { Log.w("TvHome.LanWallpaper", "Skipping oversized image: " + remotePath); continue; }
+            if (!LanWallpaperLimits.acceptsImageSize(size)) { Log.w("TvHome.LanWallpaper", "Skipping oversized or empty image: " + remotePath); continue; }
             names.add(cache);
             JSONObject clean = new JSONObject(); clean.put("file", remotePath); clean.put("cache", cache);
             clean.put("hash", hash.toLowerCase(java.util.Locale.ROOT)); clean.put("size", size); normalized.put(clean);
@@ -221,15 +248,20 @@ final class LanWallpaperSync {
             int code = c.getResponseCode();
             if (code != 200) throw new IllegalStateException("Image HTTP " + code);
             long declared = c.getContentLengthLong();
-            if (declared > MAX_IMAGE_BYTES || (declared >= 0 && declared != expectedSize))
-                throw new IllegalArgumentException("Image size mismatch or too large");
+            String contentType = c.getContentType();
+            if (!LanWallpaperLimits.acceptsImageSize(expectedSize)
+                    || declared > LanWallpaperLimits.MAX_IMAGE_BYTES
+                    || (declared >= 0 && declared != expectedSize)
+                    || !LanWallpaperFormats.mimeMatchesExtension(target.getName(), contentType))
+                throw new IllegalArgumentException("Image size, MIME type or manifest mismatch");
             try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(temp)) {
-                byte[] buffer = new byte[32768]; int total = 0, n;
+                byte[] buffer = new byte[32768]; long total = 0; int n;
                 while ((n = in.read(buffer)) != -1) {
-                    total += n; if (total > MAX_IMAGE_BYTES) throw new IllegalArgumentException("Image too large");
+                    total += n;
+                    if (total > LanWallpaperLimits.MAX_IMAGE_BYTES) throw new IllegalArgumentException("Image exceeds 30 MiB");
                     out.write(buffer, 0, n);
                 }
-                if (total != expectedSize || !validImage(temp) || !md5Prefix(temp).equalsIgnoreCase(expectedHash))
+                if (total != expectedSize || !validImage(temp, contentType) || !md5Prefix(temp).equalsIgnoreCase(expectedHash))
                     throw new IllegalArgumentException("Invalid image payload or manifest hash mismatch");
             }
             if (!temp.renameTo(target)) throw new IllegalStateException("Cannot commit image cache");
@@ -270,13 +302,11 @@ final class LanWallpaperSync {
         return out.toString();
     }
 
-    private static boolean validImage(File file) {
+    private static boolean validImage(File file, String contentType) {
         try (InputStream in = new java.io.FileInputStream(file)) {
-            byte[] b = new byte[12]; int n = in.read(b);
-            return n >= 3 && ((b[0] & 255) == 255 && (b[1] & 255) == 216 && (b[2] & 255) == 255
-                    || n >= 8 && b[0] == (byte) 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
-                    || n >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
-                    && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P');
+            byte[] header = new byte[12];
+            int n = in.read(header);
+            return LanWallpaperFormats.isValidPayload(file.getName(), contentType, header, n);
         } catch (Exception ignored) { return false; }
     }
 
@@ -288,7 +318,6 @@ final class LanWallpaperSync {
     }
 
     private static boolean isImage(String name) {
-        String n = name.toLowerCase(java.util.Locale.ROOT);
-        return n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp");
+        return LanWallpaperFormats.isSupportedExtension(name);
     }
 }
