@@ -237,12 +237,12 @@ public final class LauncherSettingsActivity extends Activity {
                 .setMessage(getString(R.string.lan_wallpaper_help) + "\n\n" + getString(R.string.lan_cache_usage, LanWallpaperSync.cacheSummary(this)))
                 .setView(form)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    String url = address.getText().toString().trim().replaceAll("/+$", "");
+                    String url = address.getText().toString().trim();
                     try {
                         int pollMinutes = Integer.parseInt(poll.getText().toString().trim()); int rotationMinutes = Integer.parseInt(rotation.getText().toString().trim());
                         int count = Integer.parseInt(cacheCount.getText().toString().trim()); int mb = Integer.parseInt(cacheMb.getText().toString().trim());
                         if (pollMinutes < 5 || pollMinutes > 1440 || rotationMinutes < 1 || rotationMinutes > 1440 || count < 5 || count > 10 || mb < 32 || mb > 100) throw new IllegalArgumentException();
-                        if (!url.isEmpty() && !(url.startsWith("http://") || url.startsWith("https://"))) throw new IllegalArgumentException();
+                        if (!url.isEmpty()) LanWallpaperUrls.manifestUrl(url);
                         prefs.edit().putInt(LanWallpaperSync.POLL_KEY, pollMinutes).putInt(LanWallpaperSync.ROTATION_KEY, rotationMinutes).putInt(LanWallpaperSync.CACHE_COUNT_KEY, count).putInt(LanWallpaperSync.CACHE_MB_KEY, mb).putString(LanWallpaperSync.URL_KEY, url).apply();
                         LanWallpaperSync.trimCache(this, null); if (url.isEmpty()) LanWallpaperSync.clear(this); else LanWallpaperSync.start(this, null); changed(); refresh();
                     } catch (Exception invalid) { Toast.makeText(this, R.string.lan_wallpaper_invalid, Toast.LENGTH_LONG).show(); }

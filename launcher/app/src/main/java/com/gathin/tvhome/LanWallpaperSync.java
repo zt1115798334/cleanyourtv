@@ -89,7 +89,7 @@ final class LanWallpaperSync {
         try { JSONArray items = new JSONObject(prefs.getString(MANIFEST_KEY, "{}")).optJSONArray("items");
             if (items != null) { List<File> result = new ArrayList<>();
                 for (int i = 0; i < items.length(); i++) { JSONObject item = items.optJSONObject(i);
-                    if (item != null) { String name = item.optString("file", ""); if (safeName(name) && isImage(name)) result.add(new File(dir, "lan_" + name)); } }
+                    if (item != null) { String name = item.optString("cache", ""); if (name.isEmpty()) name = item.optString("file", ""); if (safeName(name) && isImage(name)) result.add(new File(dir, "lan_" + name)); } }
                 return result; }
         } catch (Exception e) { Log.w("TvHome.LanWallpaper", "Cannot read saved manifest", e); }
         return cachedFiles(context);
@@ -110,13 +110,23 @@ final class LanWallpaperSync {
         if (!isLanFile(context, file)) return file != null && file.isFile();
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); String name = file.getName().substring(4);
         JSONArray items = new JSONObject(prefs.getString(MANIFEST_KEY, "{}")).optJSONArray("items"); JSONObject selected = null;
-        if (items != null) for (int i = 0; i < items.length(); i++) { JSONObject item = items.optJSONObject(i); if (item != null && name.equals(item.optString("file", ""))) { selected = item; break; } }
+        if (items != null) for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item != null && name.equals(cacheName(item))) { selected = item; break; }
+        }
         if (selected == null) return file.isFile(); long size = selected.optLong("size", -1); String hash = selected.optString("hash", "");
         if (size < 1 || size > MAX_IMAGE_BYTES || !hash.matches("(?i)[0-9a-f]{8}")) return false;
         if (file.isFile() && file.length() == size && md5Prefix(file).equalsIgnoreCase(hash)) { file.setLastModified(System.currentTimeMillis()); return true; }
         String base = prefs.getString(URL_KEY, "").trim(); if (base.isEmpty()) return file.isFile();
-        URL root = validateBase(base); String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8.name()).replace("+", "%20");
-        download(new URL(root, "/wallpapers/" + encoded), file, size, hash); file.setLastModified(System.currentTimeMillis()); trimCache(context, file); return true;
+        URL manifestUrl = LanWallpaperUrls.manifestUrl(base);
+        URL imageUrl;
+        if (selected.has("cache")) {
+            imageUrl = LanWallpaperUrls.imageUrl(manifestUrl, selected.optString("file", ""));
+        } else {
+            String encoded = URLEncoder.encode(selected.optString("file", ""), StandardCharsets.UTF_8.name()).replace("+", "%20");
+            imageUrl = new URL(LanWallpaperUrls.rootUrl(manifestUrl), "/wallpapers/" + encoded);
+        }
+        download(imageUrl, file, size, hash); file.setLastModified(System.currentTimeMillis()); trimCache(context, file); return true;
     }
 
     static String cacheSummary(Context context) {
@@ -142,17 +152,26 @@ final class LanWallpaperSync {
     }
 
     private static List<File> sync(Context context, String base) throws Exception {
-        URL root = validateBase(base); JSONObject manifest = new JSONObject(readText(new URL(root, "/wallpapers.json"), MAX_MANIFEST_BYTES));
+        URL manifestUrl = LanWallpaperUrls.manifestUrl(base);
+        validateBase(base);
+        JSONObject manifest = new JSONObject(readText(manifestUrl, MAX_MANIFEST_BYTES));
         if (manifest.optInt("version", -1) != 1) throw new IllegalArgumentException("Unsupported manifest version");
         JSONArray items = manifest.optJSONArray("items"); if (items == null || items.length() > MAX_ITEMS) throw new IllegalArgumentException("Invalid manifest items");
         JSONArray normalized = new JSONArray(); Set<String> names = new HashSet<>(); Set<String> seen = new HashSet<>(); File dir = cacheDir(context);
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i); if (item == null) throw new IllegalArgumentException("Manifest item must be an object");
-            String name = item.optString("file", ""), hash = item.optString("hash", ""); long size = item.optLong("size", -1);
-            if (!safeName(name) || !isImage(name) || !hash.matches("(?i)[0-9a-f]{8}") || size < 1 || !seen.add(name)) throw new IllegalArgumentException("Invalid or duplicate wallpaper manifest item");
-            if (size > MAX_IMAGE_BYTES) { Log.w("TvHome.LanWallpaper", "Skipping oversized image: " + name); continue; }
-            names.add(name);
-            JSONObject clean = new JSONObject(); clean.put("file", name); clean.put("hash", hash.toLowerCase(java.util.Locale.ROOT)); clean.put("size", size); normalized.put(clean);
+            String remotePath = item.optString("file", ""), hash = item.optString("hash", ""); long size = item.optLong("size", -1);
+            boolean legacy = !item.has("cache");
+            if (!(legacy ? safeName(remotePath) && isImage(remotePath) : LanWallpaperUrls.validImagePath(remotePath))
+                    || !hash.matches("(?i)[0-9a-f]{8}") || size < 1)
+                throw new IllegalArgumentException("Invalid wallpaper manifest item");
+            String cache = legacy ? remotePath : LanWallpaperUrls.cacheName(remotePath);
+            if (legacy) remotePath = "wallpapers/" + remotePath;
+            if (!seen.add(cache)) throw new IllegalArgumentException("Duplicate wallpaper manifest item");
+            if (size > MAX_IMAGE_BYTES) { Log.w("TvHome.LanWallpaper", "Skipping oversized image: " + remotePath); continue; }
+            names.add(cache);
+            JSONObject clean = new JSONObject(); clean.put("file", remotePath); clean.put("cache", cache);
+            clean.put("hash", hash.toLowerCase(java.util.Locale.ROOT)); clean.put("size", size); normalized.put(clean);
         }
         File[] cached = dir.listFiles(); if (cached != null) for (File file : cached) if (file.isFile() && isCacheImage(file.getName()) && !names.contains(file.getName().substring(4))) file.delete();
         JSONObject saved = new JSONObject(); saved.put("version", 1); saved.put("items", normalized);
@@ -160,12 +179,8 @@ final class LanWallpaperSync {
     }
 
     private static URL validateBase(String value) throws Exception {
-        URL url = new URL(value);
-        if (!"http".equalsIgnoreCase(url.getProtocol()) && !"https".equalsIgnoreCase(url.getProtocol()))
-            throw new IllegalArgumentException("Only HTTP/HTTPS is supported");
-        if (url.getUserInfo() != null || url.getQuery() != null || url.getRef() != null
-                || (url.getPath() != null && !url.getPath().isEmpty() && !"/".equals(url.getPath())))
-            throw new IllegalArgumentException("Server address must not contain credentials, query or fragment");
+        URL manifestUrl = LanWallpaperUrls.manifestUrl(value);
+        URL url = LanWallpaperUrls.rootUrl(manifestUrl);
         String host = url.getHost();
         InetAddress[] addresses = InetAddress.getAllByName(host);
         boolean allowed = addresses.length > 0 && (host.endsWith(".local") || host.matches("[0-9.]+"));
@@ -237,6 +252,11 @@ final class LanWallpaperSync {
         return c;
     }
 
+
+    private static String cacheName(JSONObject item) {
+        String cache = item.optString("cache", "");
+        return cache.isEmpty() ? item.optString("file", "") : cache;
+    }
 
     private static String md5Prefix(File file) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("MD5");
