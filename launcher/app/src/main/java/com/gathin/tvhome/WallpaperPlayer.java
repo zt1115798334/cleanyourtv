@@ -36,6 +36,11 @@ final class WallpaperPlayer {
     private final ImageView image;
     private final int backgroundColor;
     private final List<File> files;
+    /** Theme images remain available as a visual fallback while LAN images are fetched. */
+    private final List<File> themeFiles;
+    private final boolean lanConfigured;
+    /** Hold the current frame until a replacement LAN image has decoded successfully. */
+    private boolean awaitingLanImage;
     private final File lanCacheDir;
     private final boolean themeWallpaperEnabled;
     private boolean imageAdded;
@@ -73,12 +78,15 @@ final class WallpaperPlayer {
         appContext = context.getApplicationContext();
         this.root = root;
         backgroundColor = config.backgroundColor;
-        files = new ArrayList<>(config.wallpaperEnabled ? config.wallpapers : Collections.emptyList());
+        themeFiles = new ArrayList<>(config.wallpapers);
+        files = new ArrayList<>(config.wallpaperEnabled ? themeFiles : Collections.emptyList());
         themeWallpaperEnabled = config.wallpaperEnabled;
         lanCacheDir = new File(context.getFilesDir(), "lan-wallpapers");
         files.addAll(LanWallpaperSync.rotationFiles(context));
-        boolean lanConfigured = !context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
-                .getString(LanWallpaperSync.URL_KEY, "").trim().isEmpty();
+        lanConfigured = !context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
+                .getString(LanWallpaperSync.URL_KEY, "").trim().isEmpty()
+                || files.stream().anyMatch(this::isLanWallpaper);
+        awaitingLanImage = lanConfigured;
         interval = Math.max(1, context.getSharedPreferences(LanWallpaperSync.PREFS, Context.MODE_PRIVATE)
                 .getInt(LanWallpaperSync.ROTATION_KEY, config.wallpaperRotationMinutes)) * 60_000L;
         bitmapConfig = config.wallpaperTrueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
@@ -118,31 +126,62 @@ final class WallpaperPlayer {
      */
     private void showFirst() {
         String previous = preferences.getString("image", "");
+        if (lanConfigured) {
+            // The manifest can contain remote handles that are not on disk yet. Only attempt an
+            // already-present local LAN file here; never wait for a network download before Home draws.
+            List<File> cached = new ArrayList<>();
+            for (File file : files) {
+                if (isLanWallpaper(file) && file.isFile() && file.length() > 0) cached.add(file);
+            }
+            File cachedFirst = WallpaperRotation.find(cached, previous);
+            if (cachedFirst == null) cachedFirst = WallpaperRotation.pick(cached, previous, order, random);
+            if (cachedFirst != null) {
+                Bitmap bitmap = decode(cachedFirst, false);
+                if (bitmap != null) {
+                    showStartupImage(cachedFirst, bitmap, previous);
+                    awaitingLanImage = false;
+                    return;
+                }
+                Log.w("TvHome.Wallpaper", "Cached LAN wallpaper could not be decoded: " + cachedFirst.getName());
+            }
+
+            // No usable LAN cache (or its image was damaged): keep a real theme image on screen while
+            // the first LAN download and decode run in the background.
+            File fallback = WallpaperFallbackPolicy.themeFallback(themeFiles);
+            while (fallback != null) {
+                Bitmap bitmap = decode(fallback, false);
+                if (bitmap != null) {
+                    showStartupImage(fallback, bitmap, previous);
+                    return;
+                }
+                themeFiles.remove(fallback);
+                fallback = WallpaperFallbackPolicy.themeFallback(themeFiles);
+            }
+            return;
+        }
+
         List<File> playable = playable();
         File first = WallpaperRotation.find(playable, previous);
         if (first == null) first = WallpaperRotation.pick(playable, previous, order, random);
         while (first != null) {
-            if (first.getParentFile() != null && first.getParentFile().equals(lanCacheDir)) {
-                LanWallpaperSync.prefetch(appContext, first);
-                return; // LAN file verification and decoding stay off Home's UI thread.
-            }
             Bitmap bitmap = decode(first);
             if (bitmap != null) {
-                show(bitmap);
-                // The picture covers the whole screen: the root's plain colour under it is overdraw.
-                root.setBackground(null);
-                displayed = first.getName();
-                showCaption(false);
-                if (!displayed.equals(previous)) {
-                    preferences.edit().putString("image", displayed)
-                            .putLong("changed", System.currentTimeMillis()).apply();
-                }
+                showStartupImage(first, bitmap, previous);
                 return;
             }
-            if (first.getParentFile() == null || !first.getParentFile().equals(lanCacheDir)) files.remove(first);
-            else LanWallpaperSync.prefetch(appContext, first);
+            files.remove(first);
             playable = playable();
             first = WallpaperRotation.pick(playable, previous, order, random);
+        }
+    }
+
+    private void showStartupImage(File file, Bitmap bitmap, String previous) {
+        show(bitmap);
+        displayed = file.getName();
+        showCaption(false);
+        if (!displayed.equals(previous)) {
+            preferences.edit().putString("image", displayed)
+                    .putLong("changed", System.currentTimeMillis()).apply();
         }
     }
 
@@ -156,27 +195,19 @@ final class WallpaperPlayer {
     /** Replace only LAN-managed files; theme wallpapers remain untouched. */
     void setLanFiles(List<File> incoming) {
         String before = collectionKey(files);
-        files.removeIf(file -> file.getParentFile() != null && file.getParentFile().equals(lanCacheDir));
+        files.removeIf(this::isLanWallpaper);
         if (incoming != null) for (File file : incoming) if (file != null) files.add(file);
+        String after = collectionKey(files);
         if (!files.isEmpty()) addImageView();
-        if (!before.equals(collectionKey(files))) {
+        if (!before.equals(after)) {
             preloadedNext = null;
-            preferences.edit().remove("image").remove("changed").apply();
-            displayed = "";
+            // Do not clear displayed/current here. A replacement is not committed until its bitmap
+            // has decoded successfully; this also preserves the last frame for an empty manifest.
+            if (lanConfigured) awaitingLanImage = true;
         }
-        boolean hasLanFiles = incoming != null && !incoming.isEmpty();
-        if (!hasLanFiles && !themeWallpaperEnabled) {
-            image.setImageDrawable(null);
-            current = null;
-            displayed = "";
-            root.setBackgroundColor(backgroundColor);
+        if (lanConfigured && WallpaperFallbackPolicy.shouldKeepCurrentFrame(current != null, incoming)) {
+            awaitingLanImage = true;
             return;
-        }
-        if (files.isEmpty() && current != null) {
-            image.setImageDrawable(null);
-            current = null;
-            displayed = "";
-            root.setBackgroundColor(backgroundColor);
         }
         if (active) update();
     }
@@ -202,6 +233,16 @@ final class WallpaperPlayer {
     }
 
     /** The pictures the rotation picks from now: wallpaper_moods' group for the time of day, or the whole collection. */
+    private List<File> lanPlayable() {
+        List<File> result = new ArrayList<>();
+        for (File file : files) if (isLanWallpaper(file)) result.add(file);
+        return result;
+    }
+
+    private boolean isLanWallpaper(File file) {
+        return file != null && file.getParentFile() != null && file.getParentFile().equals(lanCacheDir);
+    }
+
     private List<File> playable() {
         if (moods.isEmpty()) return files;
         LocalDateTime now = LocalDateTime.now();
@@ -219,10 +260,19 @@ final class WallpaperPlayer {
     }
 
     void update() {
-        if (!active || closed || loading || files.isEmpty()) return;
+        if (!active || closed || loading) return;
+        List<File> playable;
+        if (awaitingLanImage) {
+            playable = lanPlayable();
+            // An empty/temporarily unavailable manifest is not a request to clear the current frame.
+            if (WallpaperFallbackPolicy.shouldWaitForLanImage(playable)) return;
+        } else {
+            if (files.isEmpty()) return;
+            // A picture outside the time of day's group (the group changed) is replaced at once, not after the interval.
+            playable = playable();
+        }
+        if (playable.isEmpty()) return;
         String previous = preferences.getString("image", "");
-        // A picture outside the time of day's group (the group changed) is replaced at once, not after the interval.
-        List<File> playable = playable();
         File selected = WallpaperRotation.find(playable, previous);
         long changed = preferences.getLong("changed", 0);
         if (selected == null || WallpaperRotation.due(changed, System.currentTimeMillis(), interval)) {
@@ -251,8 +301,13 @@ final class WallpaperPlayer {
                     update();
                     return;
                 }
+                if (awaitingLanImage && !lanPlayable().contains(next)) {
+                    bitmap.recycle();
+                    return; // The manifest changed while this image was downloading.
+                }
                 show(bitmap);
                 displayed = next.getName();
+                awaitingLanImage = false;
                 showCaption(true);
                 if (!displayed.equals(previous) || changed == 0) {
                     preferences.edit().putString("image", displayed)
@@ -352,9 +407,14 @@ final class WallpaperPlayer {
     }
 
     private Bitmap decode(File file) {
+        return decode(file, true);
+    }
+
+    /** verifyLanCache=false is used only for an already-present startup cache or a theme asset. */
+    private Bitmap decode(File file, boolean verifyLanCache) {
         Bitmap decoded = null;
         try {
-            if (file.getParentFile() != null && file.getParentFile().equals(lanCacheDir)
+            if (verifyLanCache && isLanWallpaper(file)
                     && !LanWallpaperSync.ensureCached(appContext, file)) return null;
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
