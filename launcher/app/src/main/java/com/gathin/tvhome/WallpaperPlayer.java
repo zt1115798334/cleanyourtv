@@ -135,19 +135,22 @@ final class WallpaperPlayer {
             }
             File cachedFirst = WallpaperRotation.find(cached, previous);
             if (cachedFirst == null) cachedFirst = WallpaperRotation.pick(cached, previous, order, random);
-            if (cachedFirst != null) {
-                Bitmap bitmap = decode(cachedFirst, false);
+            File startupCandidate = WallpaperFallbackPolicy.startupCandidate(
+                    cachedFirst == null ? Collections.emptyList() : Collections.singletonList(cachedFirst), themeFiles);
+            if (startupCandidate != null && isLanWallpaper(startupCandidate)) {
+                Bitmap bitmap = decode(startupCandidate, false);
                 if (bitmap != null) {
-                    showStartupImage(cachedFirst, bitmap, previous);
+                    showStartupImage(startupCandidate, bitmap, previous);
                     awaitingLanImage = false;
                     return;
                 }
-                Log.w("TvHome.Wallpaper", "Cached LAN wallpaper could not be decoded: " + cachedFirst.getName());
+                Log.w("TvHome.Wallpaper", "Cached LAN wallpaper could not be decoded: " + startupCandidate.getName());
             }
 
             // No usable LAN cache (or its image was damaged): keep a real theme image on screen while
             // the first LAN download and decode run in the background.
-            File fallback = WallpaperFallbackPolicy.themeFallback(themeFiles);
+            File fallback = startupCandidate != null && !isLanWallpaper(startupCandidate)
+                    ? startupCandidate : WallpaperFallbackPolicy.themeFallback(themeFiles);
             while (fallback != null) {
                 Bitmap bitmap = decode(fallback, false);
                 if (bitmap != null) {
@@ -280,7 +283,7 @@ final class WallpaperPlayer {
                     ? preloadedNext : WallpaperRotation.pick(playable, previous, order, random);
             preloadedNext = null;
         }
-        if (selected == null || selected.getName().equals(displayed)) return;
+        if (selected == null || (!awaitingLanImage && selected.getName().equals(displayed))) return;
         File next = selected;
         File preload = WallpaperRotation.pick(playable, next.getName(), order, random);
         preloadedNext = preload;
