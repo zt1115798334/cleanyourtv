@@ -180,6 +180,19 @@ public final class LauncherSettingsActivity extends Activity {
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
     }
 
+    private LinearLayout pairedFields(android.widget.EditText left, android.widget.EditText right) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        int gap = Math.round(10 * getResources().getDisplayMetrics().density);
+        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        leftParams.setMarginEnd(gap);
+        left.setLayoutParams(leftParams);
+        right.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(left);
+        row.addView(right);
+        return row;
+    }
+
     private void reverseRow(TextView[] views) {
         LinearLayout row = (LinearLayout) views[0].getParent();
         row.removeAllViews();
@@ -230,10 +243,14 @@ public final class LauncherSettingsActivity extends Activity {
         LinearLayout form = new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(18 * getResources().getDisplayMetrics().density); form.setPadding(pad, pad / 2, pad, 0);
         android.widget.EditText address = new android.widget.EditText(this); address.setSingleLine(true); address.setHint("http://192.168.1.10:8080"); address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI); address.setText(prefs.getString(LanWallpaperSync.URL_KEY, "")); form.addView(address);
-        android.widget.EditText poll = new android.widget.EditText(this); poll.setSingleLine(true); poll.setHint(R.string.lan_poll_hint); poll.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); poll.setText(String.valueOf(prefs.getInt(LanWallpaperSync.POLL_KEY, 30))); form.addView(poll);
-        android.widget.EditText rotation = new android.widget.EditText(this); rotation.setSingleLine(true); rotation.setHint(R.string.lan_rotation_hint); rotation.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); rotation.setText(String.valueOf(prefs.getInt(LanWallpaperSync.ROTATION_KEY, 30))); form.addView(rotation);
-        android.widget.EditText cacheCount = new android.widget.EditText(this); cacheCount.setSingleLine(true); cacheCount.setHint(R.string.lan_cache_count_hint); cacheCount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheCount.setText(String.valueOf(LanWallpaperSync.cacheCount(prefs))); form.addView(cacheCount);
-        android.widget.EditText cacheMb = new android.widget.EditText(this); cacheMb.setSingleLine(true); cacheMb.setHint(R.string.lan_cache_mb_hint); cacheMb.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheMb.setText(String.valueOf(LanWallpaperSync.cacheMB(prefs))); form.addView(cacheMb);
+        form.addView(LanWallpaperResolutionPicker.create(this, address));
+        android.widget.EditText poll = new android.widget.EditText(this); poll.setSingleLine(true); poll.setHint(R.string.lan_poll_hint); poll.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); poll.setText(String.valueOf(prefs.getInt(LanWallpaperSync.POLL_KEY, 30)));
+        android.widget.EditText rotation = new android.widget.EditText(this); rotation.setSingleLine(true); rotation.setHint(R.string.lan_rotation_hint); rotation.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); rotation.setText(String.valueOf(prefs.getInt(LanWallpaperSync.ROTATION_KEY, 30)));
+        android.widget.EditText cacheCount = new android.widget.EditText(this); cacheCount.setSingleLine(true); cacheCount.setHint(R.string.lan_cache_count_hint); cacheCount.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheCount.setText(String.valueOf(LanWallpaperSync.cacheCount(prefs)));
+        android.widget.EditText cacheMb = new android.widget.EditText(this); cacheMb.setSingleLine(true); cacheMb.setHint(R.string.lan_cache_mb_hint); cacheMb.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); cacheMb.setText(String.valueOf(LanWallpaperSync.cacheMB(prefs)));
+        // Two compact pairs keep the dialog's OK button on screen with the resolution dropdown added.
+        form.addView(pairedFields(poll, rotation));
+        form.addView(pairedFields(cacheCount, cacheMb));
         new AlertDialog.Builder(this).setTitle(R.string.lan_wallpaper_label)
                 .setMessage(getString(R.string.lan_wallpaper_help) + "\n\n" + getString(R.string.lan_cache_usage, LanWallpaperSync.cacheSummary(this)))
                 .setView(form)
