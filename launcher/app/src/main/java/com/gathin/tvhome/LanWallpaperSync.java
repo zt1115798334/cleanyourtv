@@ -316,7 +316,10 @@ final class LanWallpaperSync {
         try (InputStream in = new java.io.FileInputStream(file)) {
             byte[] header = new byte[12];
             int n = in.read(header);
-            return LanWallpaperFormats.isValidPayload(file.getName(), contentType, header, n);
+            // The download target is a ".tmp" sibling; validate the real image extension.
+            String name = file.getName();
+            if (name.endsWith(".tmp")) name = name.substring(0, name.length() - 4);
+            return LanWallpaperFormats.isValidPayload(name, contentType, header, n);
         } catch (Exception ignored) { return false; }
     }
 
