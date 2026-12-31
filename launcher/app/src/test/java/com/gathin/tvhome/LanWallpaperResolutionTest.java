@@ -4,9 +4,9 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class LanWallpaperResolutionTest {
-    @Test public void defaultsTo4KWhenAddressIsBlank() {
-        assertEquals(LanWallpaperResolution.DEFAULT_KEY, LanWallpaperResolution.resolveKey(""));
-        assertEquals(LanWallpaperResolution.DEFAULT_KEY, LanWallpaperResolution.resolveKey(null));
+    @Test public void defaultsToAllWhenAddressIsBlank() {
+        assertEquals(LanWallpaperResolution.ALL, LanWallpaperResolution.resolveKey(""));
+        assertEquals(LanWallpaperResolution.ALL, LanWallpaperResolution.resolveKey(null));
     }
 
     @Test public void parsesResolutionFromQuery() {
@@ -40,9 +40,9 @@ public class LanWallpaperResolutionTest {
                         "http://192.168.3.26:18082/?width=3840&height=2160"));
     }
 
-    @Test public void labelsMark4KAndCounts() {
-        assertEquals("3840×2160 · 4K（13）", LanWallpaperResolution.resolutionLabel(3840, 2160, 13));
-        assertEquals("1920×1080（43）", LanWallpaperResolution.resolutionLabel(1920, 1080, 43));
-        assertEquals("2560×1440", LanWallpaperResolution.resolutionLabel(2560, 1440, 0));
+    @Test public void labelsShowOnlyDimensions() {
+        assertEquals("3840×2160", LanWallpaperResolution.resolutionLabel(3840, 2160));
+        assertEquals("1920×1080", LanWallpaperResolution.resolutionLabel(1920, 1080));
+        assertEquals("2560×1440", LanWallpaperResolution.resolutionLabel(2560, 1440));
     }
 }

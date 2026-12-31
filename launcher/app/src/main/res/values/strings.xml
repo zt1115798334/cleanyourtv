@@ -172,6 +172,6 @@
     <string name="lan_cache_usage">Cache usage: %1$s</string>
     <string name="lan_cache_clear">Clear cache</string>
     <string name="lan_cache_cleared">Wallpaper cache cleared</string>
-    <string name="lan_resolution_label">Resolution (default 4K)</string>
-    <string name="lan_resolution_all">All resolutions</string>
+    <string name="lan_resolution_label">Resolution</string>
+    <string name="lan_resolution_all">All</string>
 </resources>

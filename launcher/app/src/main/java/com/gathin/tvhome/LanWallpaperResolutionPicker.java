@@ -124,7 +124,7 @@ final class LanWallpaperResolutionPicker {
                             fetched.add(dims == null
                                     ? new LanWallpaperResolution.Option(key, key.replace('x', '×'))
                                     : new LanWallpaperResolution.Option(key,
-                                            LanWallpaperResolution.resolutionLabel(dims[0], dims[1], 0)));
+                                            LanWallpaperResolution.resolutionLabel(dims[0], dims[1])));
                         }
                         setOptions(adapter, spinner, state, fetched);
                     });
@@ -161,7 +161,7 @@ final class LanWallpaperResolutionPicker {
         try { spinner.setSelection(index, false); } finally { state.syncing = false; }
     }
 
-    /** Mirrors the server gallery's resolution filter: count items per exact WxH from the unfiltered manifest. */
+    /** Collects the distinct WxH resolutions present in the unfiltered manifest, largest first. */
     private static List<LanWallpaperResolution.Option> fetchOptions(String base, String allLabel) throws Exception {
         String manifest = LanWallpaperResolution.manifestUrlWithoutResolution(base);
         URL url = new URL(manifest);
@@ -187,34 +187,28 @@ final class LanWallpaperResolutionPicker {
             JSONObject manifestJson = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
             JSONArray items = manifestJson.optJSONArray("items");
             if (items == null) return new ArrayList<>();
-            Map<String, int[]> counts = new LinkedHashMap<>();
+            Map<String, int[]> sizes = new LinkedHashMap<>();
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.optJSONObject(i);
                 if (item == null) continue;
                 int w = item.optInt("width", 0), h = item.optInt("height", 0);
                 if (w <= 0 || h <= 0) continue;
-                String key = w + "x" + h;
-                int[] entry = counts.get(key);
-                if (entry == null) counts.put(key, new int[]{w, h, 1});
-                else entry[2]++;
+                sizes.putIfAbsent(w + "x" + h, new int[]{w, h});
             }
-            List<Map.Entry<String, int[]>> sorted = new ArrayList<>(counts.entrySet());
-            sorted.sort((a, b) -> {
-                long areaA = (long) a.getValue()[0] * a.getValue()[1];
-                long areaB = (long) b.getValue()[0] * b.getValue()[1];
-                return Long.compare(areaB, areaA);
-            });
+            List<Map.Entry<String, int[]>> sorted = new ArrayList<>(sizes.entrySet());
+            sorted.sort((a, b) -> Long.compare(
+                    (long) b.getValue()[0] * b.getValue()[1],
+                    (long) a.getValue()[0] * a.getValue()[1]));
             List<LanWallpaperResolution.Option> result = new ArrayList<>();
             result.add(new LanWallpaperResolution.Option(LanWallpaperResolution.ALL, allLabel));
-            // Pin the 4K default right under "All resolutions" so it is always one click away.
-            int[] fourK = counts.get(LanWallpaperResolution.DEFAULT_KEY);
-            result.add(new LanWallpaperResolution.Option(LanWallpaperResolution.DEFAULT_KEY,
-                    LanWallpaperResolution.resolutionLabel(3840, 2160, fourK == null ? 0 : fourK[2])));
+            // Keep 4K right under "All" so it is always one click away.
+            result.add(new LanWallpaperResolution.Option("3840x2160",
+                    LanWallpaperResolution.resolutionLabel(3840, 2160)));
             for (Map.Entry<String, int[]> entry : sorted) {
-                if (LanWallpaperResolution.DEFAULT_KEY.equals(entry.getKey())) continue;
+                if ("3840x2160".equals(entry.getKey())) continue;
                 int[] dims = entry.getValue();
                 result.add(new LanWallpaperResolution.Option(entry.getKey(),
-                        LanWallpaperResolution.resolutionLabel(dims[0], dims[1], dims[2])));
+                        LanWallpaperResolution.resolutionLabel(dims[0], dims[1])));
             }
             return result;
         } finally { connection.disconnect(); }

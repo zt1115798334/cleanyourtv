@@ -8,7 +8,7 @@ import java.util.Locale;
 /** Pure URL helpers for the LAN wallpaper resolution dropdown (no Android dependencies). */
 final class LanWallpaperResolution {
     static final String ALL = "all";
-    static final String DEFAULT_KEY = "3840x2160";
+    static final String DEFAULT_KEY = ALL;
 
     static final class Option {
         final String key;
@@ -92,17 +92,16 @@ final class LanWallpaperResolution {
         return LanWallpaperUrls.manifestUrl(apply(value, ALL)).toString();
     }
 
-    static String resolutionLabel(int width, int height, int count) {
-        String size = width + "×" + height + (width == 3840 && height == 2160 ? " · 4K" : "");
-        return count > 0 ? size + "（" + count + "）" : size;
+    static String resolutionLabel(int width, int height) {
+        return width + "×" + height;
     }
 
     static List<Option> fallbackOptions(String allLabel) {
         List<Option> result = new ArrayList<>();
         result.add(new Option(ALL, allLabel));
-        result.add(new Option(DEFAULT_KEY, resolutionLabel(3840, 2160, 0)));
-        result.add(new Option("2560x1440", resolutionLabel(2560, 1440, 0)));
-        result.add(new Option("1920x1080", resolutionLabel(1920, 1080, 0)));
+        result.add(new Option("3840x2160", resolutionLabel(3840, 2160)));
+        result.add(new Option("2560x1440", resolutionLabel(2560, 1440)));
+        result.add(new Option("1920x1080", resolutionLabel(1920, 1080)));
         return result;
     }
 }

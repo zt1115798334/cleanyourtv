@@ -161,6 +161,6 @@
     <string name="lan_cache_usage">当前缓存：%1$s</string>
     <string name="lan_cache_clear">清理缓存</string>
     <string name="lan_cache_cleared">壁纸缓存已清理</string>
-    <string name="lan_resolution_label">分辨率（默认 4K）</string>
-    <string name="lan_resolution_all">全部分辨率</string>
+    <string name="lan_resolution_label">分辨率</string>
+    <string name="lan_resolution_all">全部</string>
 </resources>
